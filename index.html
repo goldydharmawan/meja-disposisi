@@ -91,6 +91,14 @@ ol.how{font-size:14px;line-height:1.65;color:var(--mute);padding-left:20px}
 body.pim .steps,body.pim .staf-only,body.pim #s1,body.pim #s3,body.pim #settings,body.pim #prevS,body.pim #nextS{display:none!important}
 body.norole header>*:not(h1){display:none!important}body.norole main>section:not(#roleScreen){display:none!important}
 .pimdone{text-align:center;padding:40px 16px}
+.deskbar2{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}
+.deskbar2 .dtitle{flex:1;min-width:160px}.deskbar2 .dtitle .t{font-weight:600;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}.seg .btn{border:0;border-radius:0;min-height:40px}.seg .btn.on{background:var(--pen);color:#fff}
+#naskah{height:calc(100dvh - 170px);max-height:none}
+#sheet{width:min(100%,calc((100dvh - 170px) * 0.7072));max-width:none;height:auto}
+.berkas2{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px;margin-top:10px;max-height:55vh;overflow:auto}
+.bk .tg.ok{background:var(--okbg);color:var(--ok)}.bk .tg.mute{background:light-dark(#eef0f3,#2a2f38);color:var(--mute)}
+body.pim main{padding:10px max(2vw,10px)}
 .berkas{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;padding:2px 2px 8px;margin-bottom:12px}
 .berkas:empty{display:none}
 .bk{flex:0 0 230px;scroll-snap-align:start;text-align:left;border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:12px;padding:10px 12px;cursor:pointer;font:inherit;min-height:92px;display:flex;flex-direction:column;gap:4px}
@@ -104,7 +112,7 @@ body.norole header>*:not(h1){display:none!important}body.norole main>section:not
 </head>
 <body>
 <header>
-  <h1>Meja Disposisi <span>v0.5.1 uji coba</span></h1>
+  <h1>Meja Disposisi <span>v0.6 uji coba</span></h1>
   <nav class="steps" aria-label="Langkah">
     <button data-step="1" class="on">1. Antrean <b id="cntQ"></b></button>
     <button data-step="2">2. Meja pimpinan</button>
@@ -141,6 +149,7 @@ body.norole header>*:not(h1){display:none!important}body.norole main>section:not
       <label class="f">Model<input type="text" id="model" placeholder="contoh: claude-sonnet-5-5"></label>
       <label class="f">Kunci API<input type="password" id="apikey" autocomplete="off" placeholder="hanya untuk penyedia dengan kunci"></label>
     </div>
+    <h3>Menulis</h3><label class="pill"><input type="checkbox" id="penOnly"> Hanya pen yang bisa menulis (matikan untuk mencoba dengan mouse)</label>
     <div class="row" style="margin-top:10px"><button class="btn sm" id="testApi">Tes kunci API</button><span class="status" id="testStatus" role="status"></span></div>
     <p class="note" id="provNote">Pilihan kunci sendiri hanya jalan bila halaman ini di-hosting sendiri (misalnya GitHub Pages); halaman di claude.ai memblokir koneksi ke server lain. Kunci disimpan di peramban ini saja.</p>
     <h3>Bookmark untuk SINDE</h3>
@@ -162,8 +171,10 @@ body.norole header>*:not(h1){display:none!important}body.norole main>section:not
       <div class="imports">
         <label class="imp" id="impPkg"><b>Paket dari SINDE</b><span>File .json hasil bookmark "Kirim ke Meja". Bisa banyak surat sekaligus.</span><input type="file" id="filePkg" accept=".json,application/json" class="hide" multiple></label>
         <label class="imp" id="impPdf"><b>PDF naskah, satu atau banyak</b><span>Setiap PDF menjadi satu surat. Data surat diisi manual.</span><input type="file" id="filePdf" accept="application/pdf" class="hide" multiple></label>
+        <label class="imp" id="impHasil"><b>Hasil dari tablet</b><span>File hasil coretan pimpinan dari tablet. Langsung dibaca AI di laptop ini.</span><input type="file" id="fileHasil" accept=".json,.txt,application/json,text/plain" class="hide" multiple></label>
         <label class="imp" id="impScan"><b>Lembar kertas yang sudah diisi</b><span>Scan atau foto, bisa banyak. Untuk menguji bacaan AI tanpa menulis di layar.</span><input type="file" id="fileScan" accept="image/*,application/pdf" class="hide" multiple></label>
       </div>
+      <div class="row" style="margin-bottom:12px"><button class="btn pri" id="toTablet">Kirim surat yang menunggu ke tablet</button></div>
       <div class="status" id="impStatus" role="status"></div>
       <ul class="queue" id="queue"></ul>
     </div>
@@ -179,28 +190,26 @@ body.norole header>*:not(h1){display:none!important}body.norole main>section:not
   </section>
 
   <section id="s2" class="hide">
-    <div class="deskbar">
-      <div><div class="t" id="deskTitle">Tidak ada surat</div><div class="note" id="deskSub"></div></div>
-      <div class="row"><button class="btn sm" id="prevS">Sebelumnya</button><button class="btn sm" id="nextS">Berikutnya</button></div>
+    <div class="deskbar2">
+      <button class="btn sm" id="listBtn" aria-expanded="false">Daftar surat <b id="listCount"></b></button>
+      <div class="seg"><button class="btn sm" data-view="naskah">Naskah</button><button class="btn sm" data-view="lembar">Lembar disposisi</button></div>
+      <div class="dtitle"><div class="t" id="deskTitle">Tidak ada surat</div><div class="note" id="deskSub"></div></div>
+      <button class="btn sm lembar-only" id="undo">Batalkan goresan</button>
+      <button class="btn sm lembar-only" id="clear">Kosongkan</button>
+      <button class="btn sm pri" id="done">Selesai</button>
     </div>
-    <div class="berkas" id="berkas" aria-label="Surat yang menunggu"></div>
-    <div class="row deskswitch" style="margin-bottom:12px">
-      <button class="btn sm" data-view="naskah">Lihat naskah</button>
-      <button class="btn sm pri" data-view="lembar">Lihat lembar disposisi</button>
-    </div>
-    <div class="desk one-lembar" id="desk">
-      <div class="naskah" id="naskah"><div class="empty">Belum ada PDF naskah.</div></div>
-      <div>
-        <canvas id="sheet" width="1000" height="1414" aria-label="Lembar disposisi untuk ditulisi"></canvas>
-        <div class="tools">
-          <label class="pill"><input type="checkbox" id="penOnly"> Hanya pen</label>
-          <button class="btn" id="undo">Batalkan goresan</button>
-          <button class="btn" id="clear">Kosongkan</button>
-          <button class="btn pri" id="done">Selesai, surat berikutnya</button>
-        </div>
-        <div class="status" id="deskStatus" role="status"></div>
+    <div id="listPanel" class="card hide" style="margin-bottom:12px">
+      <div class="row" style="justify-content:space-between"><b>Surat di perangkat ini</b><span class="note" id="listSum"></span></div>
+      <div class="berkas2" id="berkas"></div>
+      <div class="row" style="margin-top:12px">
+        <label class="btn sm">Ambil surat dari laptop<input type="file" id="fileFromLaptop" accept=".json,.txt,application/json,text/plain" class="hide" multiple></label>
+        <button class="btn sm" id="sendHasil">Kirim hasil ke laptop</button>
       </div>
+      <div class="status" id="listStatus" role="status"></div>
     </div>
+    <div class="naskah" id="naskah"><div class="empty">Belum ada PDF naskah.</div></div>
+    <div id="lembarView" class="hide"><canvas id="sheet" width="1000" height="1414" aria-label="Lembar disposisi untuk ditulisi"></canvas></div>
+    <div class="status" id="deskStatus" role="status"></div>
   </section>
 
   <section id="s3" class="hide">
@@ -365,11 +374,11 @@ function drawStroke(c,s){const p=s.pts;if(!p.length)return;c.strokeStyle='#1f45c
   if(p.length===1){c.fillStyle='#1f45c4';c.beginPath();c.arc(p[0][0],p[0][1],1.8,0,7);c.fill()}}
 function redraw(){cx.setTransform(SCALE,0,0,SCALE,0,0);drawTemplate(cx,meta);strokes.forEach(s=>drawStroke(cx,s))}
 function pos(e){const r=cv.getBoundingClientRect();return[(e.clientX-r.left)*G.W/r.width,(e.clientY-r.top)*G.H/r.height,e.pressure||.5]}
-cv.addEventListener('pointerdown',e=>{if(!curId)return;if($('penOnly').checked&&e.pointerType!=='pen')return;e.preventDefault();cv.setPointerCapture(e.pointerId);cur={pts:[pos(e)]};strokes.push(cur);redraw()});
+cv.addEventListener('pointerdown',e=>{if(!curId)return;if((role.type==='pim'||$('penOnly').checked)&&e.pointerType!=='pen')return;e.preventDefault();try{cv.setPointerCapture(e.pointerId)}catch(x){}cur={pts:[pos(e)]};strokes.push(cur);redraw()});
 cv.addEventListener('pointermove',e=>{if(!cur)return;const evs=e.getCoalescedEvents?e.getCoalescedEvents():[e];for(const ev of evs){const p=pos(ev);const q=cur.pts[cur.pts.length-1];cur.pts.push(p);cx.setTransform(SCALE,0,0,SCALE,0,0);drawStroke(cx,{pts:[q,p]})}});
 const endStroke=()=>{if(cur){cur=null;const it=getItem(curId);if(it){it.strokes=strokes;dbPut(it);if(strokes.length===1)renderBerkas()}}};
 cv.addEventListener('pointerup',endStroke);cv.addEventListener('pointercancel',endStroke);
-$('penOnly').checked=store.get('penOnly')==='1';$('penOnly').onchange=()=>store.set('penOnly',$('penOnly').checked?'1':'0');
+$('penOnly').checked=store.get('penOnly')!=='0';$('penOnly').onchange=()=>store.set('penOnly',$('penOnly').checked?'1':'0');
 $('undo').onclick=()=>{strokes.pop();redraw();endStrokeSave()};
 function endStrokeSave(){const it=getItem(curId);if(it){it.strokes=strokes;dbPut(it);renderBerkas()}}
 $('clear').onclick=()=>{const b=$('clear');if(strokes.length&&!b.dataset.sure){b.dataset.sure=1;b.textContent='Yakin? Tekan lagi';setTimeout(()=>{delete b.dataset.sure;b.textContent='Kosongkan'},2500);return}strokes=[];delete b.dataset.sure;b.textContent='Kosongkan';redraw();endStrokeSave()};
@@ -410,14 +419,14 @@ async function renderNaskah(it){
 const b64ToBlob=(b64,type)=>{const bin=atob(b64);const u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return new Blob([u],{type:type||'application/pdf'})};
 function impMsg(t,err){$('impStatus').className='status'+(err?' err':'');$('impStatus').textContent=t}
 function importPkgObj(j){let n=0,skip=0;if(!j||j.app!=='meja-disposisi'||!Array.isArray(j.surat))throw new Error('bukan paket Meja Disposisi');
-    for(const s of j.surat){if(s.suratId&&items.some(x=>x.meta.suratId===s.suratId)){skip++;continue}
-      const it={id:newId(),src:'sinde',created:stamp(),status:'baru',strokes:[],meta:{agenda:s.agenda||'',nomor:s.nomor||'',tglTerima:s.tglTerima||'',tglSurat:s.tglSurat||'',hal:s.hal||'',dari:s.dari||'',sifatSurat:s.sifat||'',suratId:s.suratId||'',createUrl:s.createUrl||''},pdfs:(s.lampiran||[]).map(l=>({name:l.nama||'lampiran.pdf',blob:b64ToBlob(l.b64,l.type)}))};
+    for(const s of j.surat){if((s.mejaId&&getItem(s.mejaId))||(s.suratId&&items.some(x=>x.meta.suratId===s.suratId))){skip++;continue}
+      const it={id:s.mejaId||newId(),src:'sinde',created:stamp(),status:'baru',strokes:[],meta:{agenda:s.agenda||'',nomor:s.nomor||'',tglTerima:s.tglTerima||'',tglSurat:s.tglSurat||'',hal:s.hal||'',dari:s.dari||'',sifatSurat:s.sifat||'',suratId:s.suratId||'',createUrl:s.createUrl||''},pdfs:(s.lampiran||[]).map(l=>({name:l.nama||'lampiran.pdf',blob:b64ToBlob(l.b64,l.type)}))};
       items.push(it);dbPut(it);n++}
   return {n,skip}}
 async function importPkg(files){let n=0,skip=0;
   for(const f of files){try{const j=JSON.parse(await f.text());if(j.app!=='meja-disposisi'||!Array.isArray(j.surat))throw new Error('bukan paket Meja Disposisi');
-    for(const s of j.surat){if(s.suratId&&items.some(x=>x.meta.suratId===s.suratId)){skip++;continue}
-      const it={id:newId(),src:'sinde',created:stamp(),status:'baru',strokes:[],meta:{agenda:s.agenda||'',nomor:s.nomor||'',tglTerima:s.tglTerima||'',tglSurat:s.tglSurat||'',hal:s.hal||'',dari:s.dari||'',sifatSurat:s.sifat||'',suratId:s.suratId||'',createUrl:s.createUrl||''},pdfs:(s.lampiran||[]).map(l=>({name:l.nama||'lampiran.pdf',blob:b64ToBlob(l.b64,l.type)}))};
+    for(const s of j.surat){if((s.mejaId&&getItem(s.mejaId))||(s.suratId&&items.some(x=>x.meta.suratId===s.suratId))){skip++;continue}
+      const it={id:s.mejaId||newId(),src:'sinde',created:stamp(),status:'baru',strokes:[],meta:{agenda:s.agenda||'',nomor:s.nomor||'',tglTerima:s.tglTerima||'',tglSurat:s.tglSurat||'',hal:s.hal||'',dari:s.dari||'',sifatSurat:s.sifat||'',suratId:s.suratId||'',createUrl:s.createUrl||''},pdfs:(s.lampiran||[]).map(l=>({name:l.nama||'lampiran.pdf',blob:b64ToBlob(l.b64,l.type)}))};
       items.push(it);dbPut(it);n++}}
   catch(err){impMsg('File '+f.name+' tidak bisa dibaca: '+err.message,true);return}}
   impMsg(n+' surat masuk antrean'+(skip?', '+skip+' dilewati karena sudah ada':'')+'.');renderQueue()}
@@ -430,6 +439,7 @@ try{window.name='mejadisposisi'}catch(e){}
 window.addEventListener('message',e=>{if(e.origin!==SINDE_ORIGIN||!e.data||e.data.type!=='meja-paket')return;
   try{const r=importPkgObj(e.data.paket);setTimeout(()=>{try{bc&&bc.postMessage('baru')}catch(x){}},400);impMsg(r.n+' surat masuk antrean dari SINDE'+(r.skip?', '+r.skip+' dilewati karena sudah ada':'')+'.');renderQueue();if(role.type==='staf')go(1)}catch(err){impMsg('Paket dari SINDE tidak bisa dibaca: '+err.message,true)}
   try{e.source.postMessage({type:'meja-diterima'},e.origin)}catch(x){}});
+$('fileHasil').onchange=e=>{importHasil([...e.target.files]);e.target.value=''};$('toTablet').onclick=sendToTablet;
 $('filePkg').onchange=e=>{importPkg([...e.target.files]);e.target.value=''};
 $('filePdf').onchange=e=>{importPdf([...e.target.files]);e.target.value=''};
 $('fileScan').onchange=e=>{importScan([...e.target.files]);e.target.value=''};
@@ -450,7 +460,7 @@ function renderQueue(){
   const q=$('queue');const sorted=[...items].sort((a,b)=>a.created-b.created);
   $('cntQ').textContent=items.filter(x=>x.status==='baru').length||'';$('cntR').textContent=items.filter(x=>x.status==='dibaca').length||'';
   if(!sorted.length){q.innerHTML='<li class="note">Antrean kosong.</li>';return}
-  q.innerHTML=sorted.map(it=>{const m=it.meta;return `<li class="qi"><div><div class="t">${esc(m.agenda?m.agenda+' · ':'')}${esc(m.hal||'(tanpa perihal)')}<span class="st st-${it.status}">${STLABEL[it.status]}</span></div><div class="m">${esc([m.nomor,m.dari,m.tglTerima&&('diterima '+m.tglTerima),it.pdfs&&it.pdfs.length?it.pdfs.length+' PDF':'',it.oleh&&('dikirim oleh '+it.oleh+(it.waktuKirim?', '+it.waktuKirim:''))].filter(Boolean).join(' · '))}${it.err?' · '+esc(it.err):''}</div></div>
+  q.innerHTML=sorted.map(it=>{const m=it.meta;return `<li class="qi"><div><div class="t">${esc(m.agenda?m.agenda+' · ':'')}${esc(m.hal||'(tanpa perihal)')}<span class="st st-${it.status}">${STLABEL[it.status]}</span></div><div class="m">${esc([m.nomor,m.dari,m.tglTerima&&('diterima '+m.tglTerima),it.pdfs&&it.pdfs.length?it.pdfs.length+' PDF':'',it.keTablet&&it.status==='baru'&&('di tablet sejak '+it.keTablet),it.oleh&&('dikirim oleh '+it.oleh+(it.waktuKirim?', '+it.waktuKirim:''))].filter(Boolean).join(' · '))}${it.err?' · '+esc(it.err):''}</div></div>
   <div class="acts">${it.src!=='scan'?`<button class="btn sm" data-a="desk" data-id="${it.id}">Ke meja</button>`:''}${['dibaca','terkirim'].includes(it.status)?`<button class="btn sm" data-a="rev" data-id="${it.id}">Review</button>`:''}${it.status==='gagal'?`<button class="btn sm" data-a="retry" data-id="${it.id}">Coba baca lagi</button>`:''}<button class="btn sm" data-a="del" data-id="${it.id}" aria-label="Hapus surat">Hapus</button></div>
   ${it.src==='pdf'?`<details><summary>Data surat</summary><div class="grid2" style="margin-top:8px">${[['agenda','Nomor agenda'],['tglTerima','Tanggal terima'],['nomor','Nomor surat'],['hal','Perihal']].map(([k,l])=>`<label class="f">${l}<input type="text" data-k="${k}" data-id="${it.id}" value="${esc(m[k]||'')}"></label>`).join('')}</div></details>`:''}</li>`}).join('');
   q.querySelectorAll('button[data-a]').forEach(b=>b.onclick=()=>{const it=getItem(b.dataset.id);if(!it)return;const a=b.dataset.a;
@@ -461,31 +471,64 @@ function renderQueue(){
 $('wipe').onclick=()=>{const b=$('wipe');if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Yakin hapus semua? Tekan lagi';setTimeout(()=>{delete b.dataset.sure;b.textContent='Hapus semua antrean'},3000);return}items.forEach(i=>dbDel(i.id));items=[];curId=null;delete b.dataset.sure;b.textContent='Hapus semua antrean';renderQueue()};
 
 /* ---------- Meja pimpinan ---------- */
-const deskList=()=>items.filter(x=>x.src!=='scan'&&x.status==='baru').sort((a,b)=>a.created-b.created);
+const allDesk=()=>items.filter(x=>x.src!=='scan').sort((a,b)=>a.created-b.created);
+const deskList=()=>allDesk().filter(x=>x.status==='baru');
+const stage=x=>x.status==='baru'?((x.strokes||[]).length?'dicoret':'belum'):(x.status==='terkirim'?'terkirim':'selesai');
+let view='naskah';
+function setView(v){view=v;$('naskah').classList.toggle('hide',v!=='naskah');$('lembarView').classList.toggle('hide',v!=='lembar');
+  document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('on',b.dataset.view===v));document.querySelectorAll('.lembar-only').forEach(e=>e.classList.toggle('hide',v!=='lembar'));if(v==='lembar')redraw()}
+document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>setView(b.dataset.view));
 function openDesk(id){const it=getItem(id);curId=it?it.id:null;strokes=it?it.strokes||[]:[];meta=it?it.meta:{};
-  const list=deskList();const idx=list.findIndex(x=>x.id===curId);
+  const all=allDesk(),sel=all.filter(x=>stage(x)!=='belum'&&stage(x)!=='dicoret').length;
   $('deskTitle').textContent=it?((it.meta.agenda?it.meta.agenda+' · ':'')+(it.meta.hal||'(tanpa perihal)')):'Tidak ada surat yang menunggu';
-  $('deskSub').textContent=it?(idx>=0?'Surat '+(idx+1)+' dari '+list.length+' yang menunggu':STLABEL[it.status]+' (dibuka ulang)'):(role.type==='pim'?'Semua surat sudah selesai. Silakan kembalikan tablet ke staf.':'Tambahkan surat di Antrean.');
-  $('done').disabled=!it;redraw();renderNaskah(it);renderBerkas()}
-function renderBerkas(){const list=deskList();const el=$('berkas');
-  if(list.length<2&&!(list.length===1&&list[0].id!==curId)){el.innerHTML='';return}
-  el.innerHTML=list.map((x,i)=>{const m=x.meta;const sf=(m.sifatSurat||'').split(/[\s/(]/)[0];const urgent=sf&&!/^biasa$/i.test(sf);
-    return `<button class="bk ${x.id===curId?'on':''}" data-id="${x.id}" aria-current="${x.id===curId}"><span class="d">${i+1}. ${esc(m.agenda?'Agenda '+m.agenda:(m.tglTerima||''))}</span><span class="h">${esc(m.hal||'(tanpa perihal)')}</span><span class="d">${esc(m.dari||'')}</span><span class="tags">${urgent?`<span class="tg">${esc(sf)}</span>`:''}${(x.strokes||[]).length?'<span class="tg pen">sudah dicoret</span>':''}</span></button>`}).join('');
-  el.querySelectorAll('.bk').forEach(b=>b.onclick=()=>{openDesk(b.dataset.id);scrollTo(0,0)});
-  const on=el.querySelector('.bk.on');if(on)on.scrollIntoView({block:'nearest',inline:'nearest'})}
-function nextDesk(dir){const list=deskList();if(!list.length){openDesk(null);return}let i=list.findIndex(x=>x.id===curId);i=i<0?0:(i+dir+list.length)%list.length;openDesk(list[i].id)}
-$('prevS').onclick=()=>nextDesk(-1);$('nextS').onclick=()=>nextDesk(1);
+  $('deskSub').textContent=it?((it.meta.dari?it.meta.dari+' · ':'')+(stage(it)==='selesai'||stage(it)==='terkirim'?'sudah selesai, dibuka ulang':'')):(all.length?'Semua surat sudah selesai.':(role.type==='pim'?'Belum ada surat. Buka Daftar surat lalu Ambil surat dari laptop.':'Tambahkan surat di Antrean.'));
+  $('done').disabled=!it||it.status==='terkirim';redraw();renderNaskah(it);renderBerkas();setView(it&&it.pdfs&&it.pdfs.length?'naskah':'lembar')}
+function renderBerkas(){const all=allDesk();const el=$('berkas');const done=all.filter(x=>['selesai','terkirim'].includes(stage(x))).length;
+  $('listCount').textContent=all.length?done+'/'+all.length:'';$('listSum').textContent=all.length?done+' dari '+all.length+' selesai':'';
+  if(!all.length){el.innerHTML='<p class="note">Belum ada surat.</p>';return}
+  const lab={belum:['Belum','mute'],dicoret:['Sedang dicoret','pen'],selesai:['Selesai','ok'],terkirim:['Terkirim','ok']};
+  el.innerHTML=all.map((x,i)=>{const m=x.meta;const sf=(m.sifatSurat||'').split(/[\s/(]/)[0];const urgent=sf&&!/^biasa$/i.test(sf);const st=lab[stage(x)];
+    return `<button class="bk ${x.id===curId?'on':''}" data-id="${x.id}"><span class="d">${i+1}. ${esc(m.agenda?'Agenda '+m.agenda:(m.tglTerima||''))}</span><span class="h">${esc(m.hal||'(tanpa perihal)')}</span><span class="d">${esc(m.dari||'')}</span><span class="tags"><span class="tg ${st[1]}">${st[0]}</span>${urgent?`<span class="tg">${esc(sf)}</span>`:''}</span></button>`}).join('');
+  el.querySelectorAll('.bk').forEach(b=>b.onclick=()=>{openDesk(b.dataset.id);togglePanel(false);scrollTo(0,0)})}
+function togglePanel(on){const p=$('listPanel');const show=on===undefined?p.classList.contains('hide'):on;p.classList.toggle('hide',!show);$('listBtn').setAttribute('aria-expanded',show)}
+$('listBtn').onclick=()=>{renderBerkas();togglePanel()};
 function sheetBlob(it){const c=document.createElement('canvas');c.width=1500;c.height=Math.round(1500*G.H/G.W);const x=c.getContext('2d');x.setTransform(1500/G.W,0,0,1500/G.W,0,0);drawTemplate(x,it.meta);(it.strokes||[]).forEach(s=>drawStroke(x,s));return new Promise(r=>c.toBlob(r,'image/jpeg',.9))}
-$('done').onclick=async()=>{const it=getItem(curId);if(!it)return;if(!strokes.length){$('deskStatus').className='status err';$('deskStatus').textContent='Lembar masih kosong.';return}
-  it.strokes=strokes;it.det=detect(strokes);it.sheet=await sheetBlob(it);it.status='ditulis';it.err='';save(it);
-  it.ditulisAt=new Date().toLocaleString('id-ID');$('deskStatus').className='status';$('deskStatus').textContent=role.type==='pim'?'Tersimpan.':'Tersimpan. AI membaca di belakang layar.';
-  const list=deskList();if(list.length)openDesk(list[0].id);else{openDesk(null);$('deskStatus').textContent=role.type==='pim'?'':'Semua surat sudah ditulis. Staf bisa mulai review.'}pump()};
-document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{const v=b.dataset.view;$('desk').className='desk one-'+v;document.querySelectorAll('[data-view]').forEach(x=>x.classList.toggle('pri',x.dataset.view===v))});
+$('done').onclick=async()=>{const it=getItem(curId);if(!it)return;if(!strokes.length){$('deskStatus').className='status err';$('deskStatus').textContent='Lembar masih kosong.';setView('lembar');return}
+  it.strokes=strokes;it.det=detect(strokes);it.sheet=await sheetBlob(it);it.status='ditulis';it.err='';it.ai=null;it.edit=null;it.ditulisAt=new Date().toLocaleString('id-ID');it.hasilTerkirim=false;save(it);
+  $('deskStatus').className='status';$('deskStatus').textContent='Tersimpan.';
+  const list=deskList();if(list.length)openDesk(list[0].id);else{openDesk(null);renderBerkas();togglePanel(true);$('listStatus').className='status';$('listStatus').textContent=role.type==='pim'?'Semua surat sudah selesai. Tekan Kirim hasil ke laptop.':'Semua surat sudah ditulis.'}pump()};
+
+/* ---------- Pertukaran laptop dan tablet ---------- */
+async function shareOrDownload(obj,base){const txt=JSON.stringify(obj);
+  try{const f=new File([txt],base+'.txt',{type:'text/plain'});if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:base});return 'dibagikan'}}catch(e){if(e&&e.name==='AbortError')return 'batal'}
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type:'application/json'}));a.download=base+'.json';document.body.appendChild(a);a.click();a.remove();return 'diunduh'}
+const stampName=()=>{const t=new Date();return t.getFullYear()+String(t.getMonth()+1).padStart(2,'0')+String(t.getDate()).padStart(2,'0')+'-'+String(t.getHours()).padStart(2,'0')+String(t.getMinutes()).padStart(2,'0')};
+async function sendToTablet(){const list=items.filter(x=>x.src!=='scan'&&x.status==='baru');if(!list.length){impMsg('Tidak ada surat yang menunggu pimpinan.',true);return}
+  impMsg('Menyiapkan '+list.length+' surat...');const surat=[];
+  for(const it of list){const lamp=[];for(const f of it.pdfs||[])lamp.push({nama:f.name,type:f.blob.type||'application/pdf',b64:await blobToB64(f.blob)});const m=it.meta;surat.push({mejaId:it.id,suratId:m.suratId||'',createUrl:m.createUrl||'',agenda:m.agenda||'',nomor:m.nomor||'',tglTerima:m.tglTerima||'',tglSurat:m.tglSurat||'',hal:m.hal||'',dari:m.dari||'',sifat:m.sifatSurat||'',lampiran:lamp})}
+  const how=await shareOrDownload({app:'meja-disposisi',v:2,dibuat:new Date().toISOString(),surat},'surat-untuk-tablet-'+stampName());
+  if(how!=='batal'){list.forEach(it=>{it.keTablet=new Date().toLocaleString('id-ID');dbPut(it)});renderQueue()}
+  impMsg(how==='batal'?'Dibatalkan.':list.length+' surat '+how+'. Pindahkan file itu ke tablet (misalnya lewat Quick Share), lalu di tablet buka Daftar surat dan tekan Ambil surat dari laptop.')}
+async function sendHasil(){const list=items.filter(x=>x.src!=='scan'&&x.status!=='baru'&&(x.strokes||[]).length);const st=$('listStatus');
+  if(!list.length){st.className='status err';st.textContent='Belum ada surat yang selesai ditulis.';return}
+  const how=await shareOrDownload({app:'meja-disposisi-hasil',v:1,dibuat:new Date().toISOString(),items:list.map(x=>({id:x.id,suratId:x.meta.suratId||'',agenda:x.meta.agenda||'',hal:x.meta.hal||'',strokes:x.strokes,ditulisAt:x.ditulisAt||''}))},'hasil-disposisi-'+stampName());
+  if(how!=='batal'){list.forEach(x=>{x.hasilTerkirim=true;dbPut(x)})}
+  st.className='status';st.textContent=how==='batal'?'Dibatalkan.':list.length+' hasil '+how+'. Pindahkan file itu ke laptop, lalu di laptop unggah di kotak Hasil dari tablet.'}
+async function importHasil(files){let n=0,same=0,miss=0,sent=0;
+  for(const f of files){let j;try{j=JSON.parse(await f.text())}catch(e){impMsg('File '+f.name+' tidak bisa dibaca.',true);return}
+    if(j.app!=='meja-disposisi-hasil'){if(j.app==='meja-disposisi'){await importPkg([f]);continue}impMsg('File '+f.name+' bukan hasil dari tablet.',true);return}
+    for(const r of j.items||[]){const it=getItem(r.id)||(r.suratId&&items.find(x=>x.meta.suratId===r.suratId));if(!it){miss++;continue}
+      if(it.status==='terkirim'){sent++;continue}
+      if(it.status!=='baru'&&JSON.stringify(it.strokes)===JSON.stringify(r.strokes)){same++;continue}
+      it.strokes=r.strokes;it.det=detect(r.strokes);it.sheet=await sheetBlob(it);it.status='ditulis';it.ai=null;it.edit=null;it.err='';it.ditulisAt=r.ditulisAt||'';await dbPut(it);n++}}
+  impMsg(n+' hasil pimpinan masuk dan sedang dibaca AI.'+(same?' '+same+' sama dengan sebelumnya.':'')+(sent?' '+sent+' dilewati karena sudah terkirim ke SINDE.':'')+(miss?' '+miss+' tidak cocok dengan antrean di perangkat ini.':''));renderQueue();pump()}
+$('fileFromLaptop').onchange=async e=>{const fs=[...e.target.files];e.target.value='';const before=items.length;await importPkg(fs);const st=$('listStatus');st.className='status';st.textContent=(items.length-before)+' surat baru masuk.';renderBerkas();if(!curId){const l=deskList();if(l.length){openDesk(l[0].id);togglePanel(false)}}};
+$('sendHasil').onclick=sendHasil;
 
 /* ---------- Navigasi ---------- */
 let step=1;
 function go(n){step=n;[1,2,3].forEach(i=>$('s'+i).classList.toggle('hide',i!==n));document.querySelectorAll('.steps button').forEach(b=>b.classList.toggle('on',+b.dataset.step===n));
-  if(n===2&&(!curId||!getItem(curId)||getItem(curId).status!=='baru')){const l=deskList();openDesk(l.length?l[0].id:null)}else if(n===2)redraw();
+  if(n===2&&(!curId||!getItem(curId))){const l=deskList();openDesk(l.length?l[0].id:(allDesk()[0]||{}).id)}else if(n===2){redraw();renderBerkas()}
   if(n===3)renderRevPick();scrollTo(0,0)}
 document.querySelectorAll('.steps button').forEach(b=>b.onclick=()=>go(+b.dataset.step));
 $('btnSet').onclick=()=>{const s=$('settings');s.classList.toggle('hide');$('btnSet').setAttribute('aria-expanded',!s.classList.contains('hide'))};
@@ -542,7 +585,7 @@ async function anthropicCall(content,maxTok){const key=$('apikey').value.trim();
 
 function parseJson(t){const a=t.indexOf('{'),b=t.lastIndexOf('}');if(a<0||b<a)throw new Error('jawaban AI bukan JSON');return JSON.parse(t.slice(a,b+1))}
 let pumping=false;
-async function pump(){if(pumping)return;pumping=true;
+async function pump(){if(pumping||role.type==='pim')return;pumping=true;
   try{for(;;){const it=items.filter(x=>x.status==='ditulis').sort((a,b)=>a.created-b.created)[0];if(!it)break;
     it.status='membaca';renderQueue();aiStat();
     try{const txt=await PROVIDERS[$('prov').value](buildPrompt(it.src!=='scan'),it.sheet);it.raw=txt;it.ai=parseJson(txt);it.status='dibaca';it.err='';it.edit=null}
@@ -721,7 +764,7 @@ $('asPim').onclick=()=>{role={type:'pim',name:''};store.set('role',JSON.stringif
 $('stafForm').onsubmit=e=>{e.preventDefault();const n=$('stafName').value.trim().replace(/\s+/g,' ');
   if(n.length<2){$('roleErr').textContent='Ketik nama Anda dulu.';return}
   if(/suharti|sesjen|sekretaris\s*jenderal|pimpinan/i.test(n)){$('roleErr').textContent='Nama ini tidak bisa dipakai di mode staf. Untuk pimpinan, tekan tombol Pimpinan.';return}
-  role={type:'staf',name:n};store.set('role',JSON.stringify(role));applyRole()};
+  role={type:'staf',name:n};store.set('role',JSON.stringify(role));applyRole();pump()};
 $('stafName').oninput=()=>{$('roleErr').textContent=''};
 $('btnRole').onclick=()=>{role={type:null,name:''};store.set('role','');$('stafName').value='';applyRole()};
 (async()=>{items=(await dbAll()).map(x=>({...x}));if(items.some(x=>x.status==='membaca'))items.forEach(x=>{if(x.status==='membaca')x.status='ditulis'});renderQueue();redraw();applyRole();pump()})();
