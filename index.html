@@ -100,6 +100,8 @@ body.norole header>*:not(h1){display:none!important}body.norole main>section:not
 #sheet{max-width:none}
 #lembarView{width:100%}
 body.locked .lembar-only,body.locked #done{display:none!important}
+#resetInfo.warn{color:var(--warn);font-weight:600}
+#resetGo:not(:disabled){border-color:var(--warn);background:var(--warnbg)}
 body.locked #sheet{cursor:not-allowed;opacity:.92}
 .hero{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px;margin-bottom:16px}.hero .big{font-size:20px}.hero .big b{font-size:56px;line-height:1;font-weight:600;color:var(--pen);margin-right:8px}.hero .date{color:var(--mute);font-size:15px}
 #pimArch summary{font-size:17px;font-weight:600;color:var(--ink);margin:18px 0 6px}
@@ -139,7 +141,7 @@ body.pim #sheet{border-radius:0}
     <h3>Staf</h3>
     <form id="stafForm" class="row" autocomplete="off">
       <label class="f" style="flex:1">Nama staf<input type="text" id="stafName" list="stafList" placeholder="ketik nama Anda"></label>
-      <datalist id="stafList"><option value="Aldah"><option value="Goldy"><option value="Fitri"></datalist>
+      <datalist id="stafList"><option value="Aidah"><option value="Goldy"><option value="Fitri"></datalist>
       <button class="btn" type="submit" style="align-self:flex-end">Masuk sebagai staf</button>
     </form>
     <div class="status err" id="roleErr" role="alert"></div>
@@ -205,6 +207,12 @@ body.pim #sheet{border-radius:0}
     <div class="row" style="margin-top:20px;border-top:1px solid var(--line);padding-top:14px">
       <label class="btn sm">Ambil surat dari laptop<input type="file" id="fileFromLaptop2" accept=".json,.txt,application/json,text/plain" class="hide" multiple></label>
       <button class="btn sm" id="sendHasil2">Kirim hasil ke laptop <b id="hasilN"></b></button>
+      <button class="btn sm" id="pimReset" style="margin-left:auto">Kosongkan tablet</button>
+    </div>
+    <div class="card hide" id="resetBox" style="margin-top:12px;border-color:var(--warn)">
+      <p id="resetInfo" class="note"></p>
+      <label class="f">Ketik <b>HAPUS</b> untuk mengosongkan tablet<input type="text" id="resetWord" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
+      <div class="row" style="margin-top:10px"><button class="btn sm" id="resetGo" disabled>Kosongkan sekarang</button><button class="btn sm" id="resetCancel">Batal</button></div>
     </div>
     <div class="status" id="homeStatus" role="status"></div>
   </section>
@@ -402,11 +410,11 @@ function redraw(){sizeCanvas();cx.setTransform(SCALE,0,0,SCALE,0,0);drawTemplate
 function pos(e){const r=cv.getBoundingClientRect();return[(e.clientX-r.left)*G.W/r.width,(e.clientY-r.top)*G.H/r.height,e.pressure||.5]}
 cv.addEventListener('pointerdown',e=>{if(!curId||locked(getItem(curId)))return;if((role.type==='pim'||$('penOnly').checked)&&e.pointerType!=='pen')return;e.preventDefault();try{cv.setPointerCapture(e.pointerId)}catch(x){}cur={pts:[pos(e)]};strokes.push(cur);redraw()});
 cv.addEventListener('pointermove',e=>{if(!cur)return;const evs=e.getCoalescedEvents?e.getCoalescedEvents():[e];for(const ev of evs){const p=pos(ev);const q=cur.pts[cur.pts.length-1];cur.pts.push(p);cx.setTransform(SCALE,0,0,SCALE,0,0);drawStroke(cx,{pts:[q,p]})}});
-const endStroke=()=>{if(cur){cur=null;const it=getItem(curId);if(it){it.strokes=strokes;dbPut(it);if(strokes.length===1)renderBerkas()}}};
+const endStroke=()=>{if(cur){cur=null;const it=getItem(curId);if(it){it.strokes=strokes;if(!it.W)it.W=G.W;dbPut(it);if(strokes.length===1)renderBerkas()}}};
 cv.addEventListener('pointerup',endStroke);cv.addEventListener('pointercancel',endStroke);
 $('penOnly').checked=store.get('penOnly')!=='0';$('penOnly').onchange=()=>store.set('penOnly',$('penOnly').checked?'1':'0');
 $('undo').onclick=()=>{strokes.pop();redraw();endStrokeSave()};
-function endStrokeSave(){const it=getItem(curId);if(it){it.strokes=strokes;dbPut(it);renderBerkas()}}
+function endStrokeSave(){const it=getItem(curId);if(it){it.strokes=strokes;if(!it.W&&strokes.length)it.W=G.W;dbPut(it);renderBerkas()}}
 $('clear').onclick=()=>{const b=$('clear');if(strokes.length&&!b.dataset.sure){b.dataset.sure=1;b.textContent='Yakin? Tekan lagi';setTimeout(()=>{delete b.dataset.sure;b.textContent='Kosongkan'},2500);return}strokes=[];delete b.dataset.sure;b.textContent='Kosongkan';redraw();endStrokeSave()};
 
 /* ---------- Deteksi goresan: titik terendah centang ---------- */
@@ -568,6 +576,15 @@ async function importHasil(files){let n=0,same=0,miss=0,sent=0;
   impMsg(n+' hasil pimpinan masuk dan sedang dibaca AI.'+(same?' '+same+' sama dengan sebelumnya.':'')+(sent?' '+sent+' dilewati karena sudah terkirim ke SINDE.':'')+(miss?' '+miss+' tidak cocok dengan antrean di perangkat ini.':''));renderQueue();pump()}
 $('fileFromLaptop').onchange=async e=>{const fs=[...e.target.files];e.target.value='';const before=items.length;await importPkg(fs);const st=$('listStatus');st.className='status';st.textContent=(items.length-before)+' surat baru masuk.';renderBerkas();if(!curId){const l=deskList();if(l.length){openDesk(l[0].id);togglePanel(false)}}};
 $('sendHasil').onclick=sendHasil;$('sendHasil2').onclick=sendHasil;
+$('pimReset').onclick=()=>{const all=allDesk();const box=$('resetBox');
+  if(!all.length){homeMsg('Tablet sudah kosong.');box.classList.add('hide');return}
+  const unsent=all.filter(x=>x.status!=='baru'&&!x.hasilTerkirim&&x.status!=='terkirim').length;
+  $('resetInfo').textContent='Semua '+all.length+' surat di tablet ini akan dihapus. '+(unsent?unsent+' hasil belum dikirim ke laptop dan akan ikut hilang. ':'')+'Surat di laptop tidak terpengaruh.';
+  $('resetInfo').className='note'+(unsent?' warn':'');$('resetWord').value='';$('resetGo').disabled=true;box.classList.remove('hide');homeMsg('');$('resetWord').focus()};
+$('resetWord').oninput=()=>{$('resetGo').disabled=$('resetWord').value.trim().toUpperCase()!=='HAPUS'};
+$('resetCancel').onclick=()=>{$('resetBox').classList.add('hide');$('resetWord').value=''};
+$('resetGo').onclick=()=>{if($('resetWord').value.trim().toUpperCase()!=='HAPUS')return;const all=allDesk();
+  all.forEach(x=>dbDel(x.id));items=items.filter(x=>!all.includes(x));curId=null;strokes=[];$('resetBox').classList.add('hide');$('resetWord').value='';renderHome();homeMsg('Tablet sudah kosong. Ambil surat dari laptop untuk mulai lagi.')};
 $('fileFromLaptop2').onchange=async e=>{const fs=[...e.target.files];e.target.value='';const before=items.length;await importPkg(fs);renderHome();homeMsg((items.length-before)+' surat baru masuk.')};
 
 /* ---------- Navigasi ---------- */
