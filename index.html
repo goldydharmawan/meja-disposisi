@@ -125,7 +125,7 @@ body.pim #sheet{border-radius:0}
 </head>
 <body>
 <header>
-  <h1>Meja Disposisi <span>v0.7.5 uji coba</span></h1>
+  <h1>Meja Disposisi <span>v0.7.6 uji coba</span></h1>
   <nav class="steps" aria-label="Langkah">
     <button data-step="1" class="on">1. Antrean <b id="cntQ"></b></button>
     <button data-step="2">2. Meja pimpinan</button>
@@ -555,7 +555,8 @@ $('done').onclick=async()=>{const it=getItem(curId);if(!it)return;if(!strokes.le
 
 /* ---------- Pertukaran laptop dan tablet ---------- */
 async function shareOrDownload(obj,base){const txt=JSON.stringify(obj);
-  try{const f=new File([txt],base+'.txt',{type:'text/plain'});if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:base});return 'dibagikan'}}catch(e){if(e&&e.name==='AbortError')return 'batal'}
+  const mobile=/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent)||(navigator.maxTouchPoints>1&&/Macintosh/.test(navigator.userAgent));
+  if(mobile)try{const f=new File([txt],base+'.txt',{type:'text/plain'});if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:base});return 'dibagikan'}}catch(e){if(e&&e.name==='AbortError')return 'batal'}
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type:'application/json'}));a.download=base+'.json';document.body.appendChild(a);a.click();a.remove();return 'diunduh'}
 const stampName=()=>{const t=new Date();return t.getFullYear()+String(t.getMonth()+1).padStart(2,'0')+String(t.getDate()).padStart(2,'0')+'-'+String(t.getHours()).padStart(2,'0')+String(t.getMinutes()).padStart(2,'0')};
 async function sendToTablet(){const list=items.filter(x=>x.src!=='scan'&&x.status==='baru');if(!list.length){impMsg('Tidak ada surat yang menunggu pimpinan.',true);return}
@@ -563,12 +564,12 @@ async function sendToTablet(){const list=items.filter(x=>x.src!=='scan'&&x.statu
   for(const it of list){const lamp=[];for(const f of it.pdfs||[])lamp.push({nama:f.name,type:f.blob.type||'application/pdf',b64:await blobToB64(f.blob)});const m=it.meta;surat.push({mejaId:it.id,suratId:m.suratId||'',createUrl:m.createUrl||'',agenda:m.agenda||'',nomor:m.nomor||'',tglTerima:m.tglTerima||'',tglSurat:m.tglSurat||'',hal:m.hal||'',dari:m.dari||'',sifat:m.sifatSurat||'',lampiran:lamp})}
   const how=await shareOrDownload({app:'meja-disposisi',v:2,dibuat:new Date().toISOString(),surat},'surat-untuk-tablet-'+stampName());
   if(how!=='batal'){list.forEach(it=>{it.keTablet=new Date().toLocaleString('id-ID');dbPut(it)});renderQueue()}
-  impMsg(how==='batal'?'Dibatalkan.':list.length+' surat '+how+'. Pindahkan file itu ke tablet (misalnya lewat Quick Share), lalu di tablet buka Daftar surat dan tekan Ambil surat dari laptop.')}
+  impMsg(how==='batal'?'Dibatalkan.':list.length+' surat '+how+'. Unggah file itu ke folder Google Drive "1 Ke tablet". Di tablet, tekan Ambil surat dari laptop lalu pilih file itu dari Drive.')}
 async function sendHasil(){const list=items.filter(x=>x.src!=='scan'&&x.status!=='baru'&&!x.hasilTerkirim&&(x.strokes||[]).length);const st=$('listStatus');
   if(!list.length){st.className='status err';st.textContent='Tidak ada hasil baru yang perlu dikirim.';homeMsg('Tidak ada hasil baru yang perlu dikirim.',true);return}
   const how=await shareOrDownload({app:'meja-disposisi-hasil',v:1,dibuat:new Date().toISOString(),items:list.map(x=>({id:x.id,suratId:x.meta.suratId||'',agenda:x.meta.agenda||'',hal:x.meta.hal||'',W:x.W||1000,strokes:x.strokes,ditulisAt:x.ditulisAt||''}))},'hasil-disposisi-'+stampName());
   if(how!=='batal'){list.forEach(x=>{x.hasilTerkirim=true;x.hasilAt=new Date().toLocaleString('id-ID');dbPut(x)})}renderHome();homeMsg(how==='batal'?'Dibatalkan.':list.length+' hasil '+how+'. Surat itu sekarang terkunci.');
-  st.className='status';st.textContent=how==='batal'?'Dibatalkan.':list.length+' hasil '+how+'. Pindahkan file itu ke laptop, lalu di laptop unggah di kotak Hasil dari tablet.'}
+  st.className='status';st.textContent=how==='batal'?'Dibatalkan.':list.length+' hasil '+how+'. Simpan ke folder Google Drive "2 Dari tablet". Di laptop, unduh file itu lalu unggah di kotak Hasil dari tablet.'}
 async function importHasil(files){let n=0,same=0,miss=0,sent=0;
   for(const f of files){let j;try{j=JSON.parse(await f.text())}catch(e){impMsg('File '+f.name+' tidak bisa dibaca.',true);return}
     if(j.app!=='meja-disposisi-hasil'){if(j.app==='meja-disposisi'){await importPkg([f]);continue}impMsg('File '+f.name+' bukan hasil dari tablet.',true);return}
