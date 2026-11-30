@@ -102,6 +102,8 @@ body.norole header>*:not(h1){display:none!important}body.norole main>section:not
 body.locked .lembar-only,body.locked #done{display:none!important}
 #resetInfo.warn{color:var(--warn);font-weight:600}
 #resetGo:not(:disabled){border-color:var(--warn);background:var(--warnbg)}
+#rotateHint{display:none;min-height:60vh;align-items:center;justify-content:center;text-align:center;color:var(--mute)}#rotateHint b{display:block;font-size:22px;color:var(--ink);margin:12px 0 6px}
+@media (orientation:landscape){body.pim.v-lembar #lembarView,body.pim.v-lembar .lembar-only,body.pim.v-lembar #done{display:none!important}body.pim.v-lembar #rotateHint{display:flex}}
 body.locked #sheet{cursor:not-allowed;opacity:.92}
 .hero{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px;margin-bottom:16px}.hero .big{font-size:20px}.hero .big b{font-size:56px;line-height:1;font-weight:600;color:var(--pen);margin-right:8px}.hero .date{color:var(--mute);font-size:15px}
 #pimArch summary{font-size:17px;font-weight:600;color:var(--ink);margin:18px 0 6px}
@@ -123,7 +125,7 @@ body.pim #sheet{border-radius:0}
 </head>
 <body>
 <header>
-  <h1>Meja Disposisi <span>v0.7 uji coba</span></h1>
+  <h1>Meja Disposisi <span>v0.7.5 uji coba</span></h1>
   <nav class="steps" aria-label="Langkah">
     <button data-step="1" class="on">1. Antrean <b id="cntQ"></b></button>
     <button data-step="2">2. Meja pimpinan</button>
@@ -221,8 +223,8 @@ body.pim #sheet{border-radius:0}
       <button class="btn sm" id="listBtn" aria-expanded="false">Daftar surat <b id="listCount"></b></button>
       <div class="seg"><button class="btn sm" data-view="naskah">Naskah</button><button class="btn sm" data-view="lembar">Lembar disposisi</button></div>
       <div class="dtitle"><div class="t" id="deskTitle">Tidak ada surat</div><div class="note" id="deskSub"></div></div>
-      <button class="btn sm lembar-only" id="undo">Batalkan goresan</button>
-      <button class="btn sm lembar-only" id="clear">Kosongkan</button>
+      <button class="btn sm lembar-only" id="undo">Undo</button>
+      <button class="btn sm lembar-only" id="clear">Bersihkan</button>
       <button class="btn sm pri" id="done">Selesai</button>
     </div>
     <div id="listPanel" class="card hide" style="margin-bottom:12px">
@@ -235,6 +237,7 @@ body.pim #sheet{border-radius:0}
       <div class="status" id="listStatus" role="status"></div>
     </div>
     <div class="naskah" id="naskah"><div class="empty">Belum ada PDF naskah.</div></div>
+    <div id="rotateHint" role="status"><div><div style="font-size:44px;line-height:1">&#x21bb;</div><b>Putar tablet ke posisi tegak</b><span>Lembar disposisi hanya bisa ditulis dalam posisi tegak.</span></div></div>
     <div id="lembarView" class="hide"><canvas id="sheet" width="1000" height="1414" aria-label="Lembar disposisi untuk ditulisi"></canvas></div>
     <div class="status" id="deskStatus" role="status"></div>
   </section>
@@ -377,8 +380,8 @@ function setGeom(W){W=Math.round(Math.max(900,Math.min(1500,W||1000)));G.W=W;G.L
 const sifX=i=>G.L+i*(G.sifW+G.sifGap), sifC=i=>({x:sifX(i)+G.sifW-24,y:G.sifY+G.sifH/2});
 const cv=$('sheet'),cx=cv.getContext('2d');const SCALE=2;
 function sizeCanvas(){if(cv.width!==G.W*SCALE)cv.width=G.W*SCALE;if(cv.height!==G.H*SCALE)cv.height=G.H*SCALE}
-function fitSheet(){if($('lembarView').classList.contains('hide'))return;const k=$('lembarView').clientWidth/G.W;cv.style.width=Math.floor(G.W*k)+'px';cv.style.height=Math.floor(G.H*k)+'px'}
-function geomFor(it){if(it&&it.W)return setGeom(it.W);const avW=$('lembarView').clientWidth||innerWidth-24;const avH=innerHeight-(role&&role.type==='pim'?175:200);return setGeom(G.H*avW/Math.max(300,avH))}
+function fitSheet(){if($('lembarView').classList.contains('hide'))return;const cw=$('lembarView').clientWidth;if(!cw)return;const k=(role&&role.type==='pim'?cw:Math.min(cw,820))/G.W;cv.style.width=Math.floor(G.W*k)+'px';cv.style.height=Math.floor(G.H*k)+'px'}
+function geomFor(it){if(it&&it.W)return setGeom(it.W);if(!(role&&role.type==='pim'))return setGeom(1000);const a=Math.min(innerWidth,innerHeight),b=Math.max(innerWidth,innerHeight);const avW=a-12;const avH=b-175;return setGeom(G.H*avW/Math.max(300,avH))}
 addEventListener('resize',()=>{const it=getItem(curId);if(it&&!(it.strokes||[]).length&&!it.W){geomFor(it);sizeCanvas();redraw()}fitSheet()});
 const RICH=['Dirjen Guru dan Tenaga Kependidikan (**GTK**)','Dirjen PAUD, Pendidikan Dasar, dan PNFI','Dirjen Pendidikan Menengah dan Pendidikan Khusus (**PMPK**)','Inspektur Jenderal','Kepala **Badan Kebijakan** Pendidikan Dasar dan Menengah','Kepala Badan Pengembangan dan Pembinaan **Bahasa**','SAM Bidang **Regulasi** dan Hubungan Antar Lembaga','SAM Bidang Teknologi Pendidikan','SAM Bidang Manajemen **Talenta**','SKM Bidang Manajemen dan Kelembagaan','SKM Bidang Transformasi Digital dan Kecerdasan Buatan','SKM Bidang **Komunikasi** dan Media','SKM Bidang Pend. Inklusif dan Pemerataan Pendidikan Daerah **3T**','SKM Bidang Peningkatan **STEM** dan Kompetensi Guru','Kepala Biro **Perencanaan**','Kepala Biro **Hukum**','Kepala Biro Organisasi dan Sumber Daya Manusia (**OSDM**)','Kepala Biro **Kerja Sama**','Kepala Biro Komunikasi dan Hubungan Masyarakat (**BKHM**)','Kepala Biro **Keuangan** dan Barang Milik Negara','Kepala Biro **Umum** dan Pengadaan Barang dan Jasa','Kepala Pusat Data dan Teknologi Informasi (**Pusdatin**)','Kepala Pusat Pelatihan Sumber Daya Manusia (**PPSDM**)','Kepala Pusat Peng. **Prestasi** dan Pemb. Karakter (**Puspreska**)','Kepala Pusat Layanan Pembiayaan Pendidikan (**Puslapdik**)','Kepala Pusat Pembinaan **Jabatan Fungsional**','Sekretariat Sesjen / TU Sesjen'];
 function drawRich(c,t,x,y){let px=x;t.split('**').forEach((seg,i)=>{c.font=(i%2?'700 ':'')+'14px "Hanken Grotesk",sans-serif';c.fillText(seg,px,y);px+=c.measureText(seg).width});c.font='14px "Hanken Grotesk",sans-serif'}
@@ -415,7 +418,7 @@ cv.addEventListener('pointerup',endStroke);cv.addEventListener('pointercancel',e
 $('penOnly').checked=store.get('penOnly')!=='0';$('penOnly').onchange=()=>store.set('penOnly',$('penOnly').checked?'1':'0');
 $('undo').onclick=()=>{strokes.pop();redraw();endStrokeSave()};
 function endStrokeSave(){const it=getItem(curId);if(it){it.strokes=strokes;if(!it.W&&strokes.length)it.W=G.W;dbPut(it);renderBerkas()}}
-$('clear').onclick=()=>{const b=$('clear');if(strokes.length&&!b.dataset.sure){b.dataset.sure=1;b.textContent='Yakin? Tekan lagi';setTimeout(()=>{delete b.dataset.sure;b.textContent='Kosongkan'},2500);return}strokes=[];delete b.dataset.sure;b.textContent='Kosongkan';redraw();endStrokeSave()};
+$('clear').onclick=()=>{const b=$('clear');if(strokes.length&&!b.dataset.sure){b.dataset.sure=1;b.textContent='Bersihkan semua? Tekan lagi';setTimeout(()=>{delete b.dataset.sure;b.textContent='Bersihkan'},2500);return}strokes=[];delete b.dataset.sure;b.textContent='Bersihkan';redraw();endStrokeSave()};
 
 /* ---------- Deteksi goresan: titik terendah centang ---------- */
 function detect(strk){
@@ -509,7 +512,7 @@ const allDesk=()=>items.filter(x=>x.src!=='scan').sort((a,b)=>a.created-b.create
 const deskList=()=>allDesk().filter(x=>x.status==='baru');
 const stage=x=>x.status==='baru'?((x.strokes||[]).length?'dicoret':'belum'):(x.status==='terkirim'?'terkirim':'selesai');
 let view='naskah';
-function setView(v){view=v;$('naskah').classList.toggle('hide',v!=='naskah');$('lembarView').classList.toggle('hide',v!=='lembar');
+function setView(v){view=v;document.body.classList.toggle('v-lembar',v==='lembar');$('naskah').classList.toggle('hide',v!=='naskah');$('lembarView').classList.toggle('hide',v!=='lembar');
   document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('on',b.dataset.view===v));document.querySelectorAll('.lembar-only').forEach(e=>e.classList.toggle('hide',v!=='lembar'));if(v==='lembar'){redraw();requestAnimationFrame(fitSheet)}}
 document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>setView(b.dataset.view));
 const locked=it=>!!it&&(it.status==='terkirim'||(role.type==='pim'&&!!it.hasilTerkirim));
@@ -820,6 +823,8 @@ $('testApi').onclick=async()=>{const st=$('testStatus');st.className='status';st
   catch(e){st.className='status err';st.textContent=e.message}};
 window.__meja={detect,items:()=>items,sindeFill,sindeKirim,buildPrompt};
 let role={type:null,name:''};try{const r=JSON.parse(store.get('role')||'null');if(r&&r.type)role=r}catch(e){}
+function tryLockPortrait(){try{if(matchMedia('(display-mode: standalone)').matches&&screen.orientation&&screen.orientation.lock)screen.orientation.lock('portrait').catch(()=>{})}catch(e){}}
+addEventListener('pointerdown',tryLockPortrait,{once:true});tryLockPortrait();
 function applyRole(){document.body.classList.toggle('pim',role.type==='pim');document.body.classList.toggle('norole',!role.type);$('roleScreen').classList.toggle('hide',!!role.type);
   $('whoPill').textContent=role.type==='pim'?'Mode pimpinan':(role.type==='staf'?'Staf: '+role.name:'');$('listBtn').firstChild.textContent=role.type==='pim'?'Beranda ':'Daftar surat ';if(role.type==='pim')go(0);else if(role.type==='staf')go(step===2?1:step)}
 $('asPim').onclick=()=>{role={type:'pim',name:''};store.set('role',JSON.stringify(role));applyRole()};
