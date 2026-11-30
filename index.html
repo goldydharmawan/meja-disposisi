@@ -104,7 +104,7 @@ body.norole header>*:not(h1){display:none!important}body.norole main>section:not
 </head>
 <body>
 <header>
-  <h1>Meja Disposisi <span>v0.5 uji coba</span></h1>
+  <h1>Meja Disposisi <span>v0.5.1 uji coba</span></h1>
   <nav class="steps" aria-label="Langkah">
     <button data-step="1" class="on">1. Antrean <b id="cntQ"></b></button>
     <button data-step="2">2. Meja pimpinan</button>
@@ -141,6 +141,7 @@ body.norole header>*:not(h1){display:none!important}body.norole main>section:not
       <label class="f">Model<input type="text" id="model" placeholder="contoh: claude-sonnet-5-5"></label>
       <label class="f">Kunci API<input type="password" id="apikey" autocomplete="off" placeholder="hanya untuk penyedia dengan kunci"></label>
     </div>
+    <div class="row" style="margin-top:10px"><button class="btn sm" id="testApi">Tes kunci API</button><span class="status" id="testStatus" role="status"></span></div>
     <p class="note" id="provNote">Pilihan kunci sendiri hanya jalan bila halaman ini di-hosting sendiri (misalnya GitHub Pages); halaman di claude.ai memblokir koneksi ke server lain. Kunci disimpan di peramban ini saja.</p>
     <h3>Bookmark untuk SINDE</h3>
     <p class="sub">Pasang sekali di Chrome: seret tombol ke bilah bookmark, atau salin lalu buat bookmark baru dan tempel di kolom URL.</p>
@@ -521,16 +522,31 @@ Jawab HANYA dengan JSON valid tanpa teks lain, dengan bentuk:
 async function blobToB64(b){const buf=new Uint8Array(await b.arrayBuffer());let s='';for(let i=0;i<buf.length;i+=32768)s+=String.fromCharCode.apply(null,buf.subarray(i,i+32768));return btoa(s)}
 const PROVIDERS={
   async artifact(prompt,img){const sample=await window.claude?.use?.('sample');if(!sample)throw new Error('Claude bawaan tidak tersedia di tampilan ini. Buka halaman ini di claude.ai atau pakai kunci API di Pengaturan.');const r=await sample(prompt,{images:[img],modelTier:'complex',cache:false});return r.text},
-  async anthropic(prompt,img){const key=$('apikey').value.trim();if(!key)throw new Error('Isi kunci API di Pengaturan.');const r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'content-type':'application/json','x-api-key':key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},body:JSON.stringify({model:$('model').value.trim()||'claude-sonnet-5-5',max_tokens:3000,messages:[{role:'user',content:[{type:'image',source:{type:'base64',media_type:'image/jpeg',data:await blobToB64(img)}},{type:'text',text:prompt}]}]})});const j=await r.json();if(!r.ok)throw new Error(j.error?.message||('HTTP '+r.status));return j.content.map(c=>c.text||'').join('')},
+  async anthropic(prompt,img){return anthropicCall(img?[{type:'image',source:{type:'base64',media_type:'image/jpeg',data:await blobToB64(img)}},{type:'text',text:prompt}]:[{type:'text',text:prompt}],img?3000:20)},
   async openrouter(prompt,img){const key=$('apikey').value.trim();if(!key)throw new Error('Isi kunci API di Pengaturan.');const model=$('model').value.trim();if(!model)throw new Error('Isi nama model OpenRouter di Pengaturan.');const r=await fetch('https://openrouter.ai/api/v1/chat/completions',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+key},body:JSON.stringify({model,messages:[{role:'user',content:[{type:'image_url',image_url:{url:'data:image/jpeg;base64,'+await blobToB64(img)}},{type:'text',text:prompt}]}]})});const j=await r.json();if(!r.ok)throw new Error(j.error?.message||('HTTP '+r.status));return j.choices[0].message.content}
 };
+function modelName(){let m=$('model').value.trim();if(!m)return 'claude-sonnet-5-5';if(/\s|\./.test(m)||/[A-Z]/.test(m))m=m.toLowerCase().replace(/[.\s]+/g,'-').replace(/-+/g,'-');return m}
+async function anthropicCall(content,maxTok){const key=$('apikey').value.trim();if(!key)throw new Error('Kunci API belum diisi di Pengaturan.');
+  let r;try{r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'content-type':'application/json','x-api-key':key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},body:JSON.stringify({model:modelName(),max_tokens:maxTok,messages:[{role:'user',content}]})})}
+  catch(e){throw new Error('Tidak bisa tersambung ke api.anthropic.com. Cek internet tablet, atau jaringan kantor mungkin memblokir alamat itu.')}
+  let j={};try{j=await r.json()}catch(e){}
+  if(!r.ok){const t=j.error?.type||'',m=j.error?.message||'';
+    if(r.status===401||t==='authentication_error')throw new Error('Kunci API ditolak. Pastikan kunci disalin utuh, diawali sk-ant-, dan belum dihapus di console.');
+    if(/credit balance|billing/i.test(m))throw new Error('Saldo kredit API habis atau billing belum diaktifkan di console.anthropic.com.');
+    if(r.status===404||/model/i.test(m)&&t==='not_found_error')throw new Error('Nama model "'+modelName()+'" tidak dikenal. Pakai claude-sonnet-5-5 atau claude-opus-5-5, atau kosongkan kolom Model.');
+    if(r.status===403)throw new Error('Kunci API tidak punya izin (403): '+m);
+    if(r.status===429)throw new Error('Terlalu banyak permintaan atau batas pemakaian tercapai. Coba lagi beberapa saat.');
+    if(r.status===529||r.status>=500)throw new Error('Server API sedang sibuk ('+r.status+'). Coba baca lagi beberapa saat.');
+    throw new Error('API menolak ('+r.status+'): '+(m||t||'tanpa keterangan'))}
+  return (j.content||[]).map(c=>c.text||'').join('')}
+
 function parseJson(t){const a=t.indexOf('{'),b=t.lastIndexOf('}');if(a<0||b<a)throw new Error('jawaban AI bukan JSON');return JSON.parse(t.slice(a,b+1))}
 let pumping=false;
 async function pump(){if(pumping)return;pumping=true;
   try{for(;;){const it=items.filter(x=>x.status==='ditulis').sort((a,b)=>a.created-b.created)[0];if(!it)break;
     it.status='membaca';renderQueue();aiStat();
     try{const txt=await PROVIDERS[$('prov').value](buildPrompt(it.src!=='scan'),it.sheet);it.raw=txt;it.ai=parseJson(txt);it.status='dibaca';it.err='';it.edit=null}
-    catch(err){it.status='gagal';it.err=String(err.message||err.code||err).slice(0,160);if(err.code==='rate_limited'||err.code==='not_granted'){save(it);break}}
+    catch(err){it.status='gagal';it.err=String(err.message||err.code||err).slice(0,220);if(err.code==='rate_limited'||err.code==='not_granted'){save(it);break}}
     save(it);aiStat();if(step===3)renderRevPick()}}
   finally{pumping=false;aiStat()}}
 function aiStat(){const w=items.filter(x=>x.status==='ditulis'||x.status==='membaca').length,g=items.filter(x=>x.status==='gagal').length;
@@ -694,6 +710,9 @@ const bm=f=>'javascript:'+encodeURIComponent('('+f.toString()+')()');
 const BM_ISI=bm(sindeFill),BM_KIRIM=bm(sindeKirim).replace('__MEJA_URL__',HOSTED?encodeURIComponent(location.href.split('#')[0].split('?')[0]):'');
 [['bmIsi',BM_ISI,'cpIsi'],['bmKirim',BM_KIRIM,'cpKirim']].forEach(([a,code,c])=>{$(a).href=code;$(a).addEventListener('click',e=>{e.preventDefault();$('setStatus').textContent='Tombol ini untuk diseret ke bilah bookmark, bukan diklik di sini.'});$(c).onclick=()=>copy(code,'Bookmarklet tersalin. Buat bookmark baru di Chrome dan tempel di kolom URL.',$('setStatus'))});
 
+$('testApi').onclick=async()=>{const st=$('testStatus');st.className='status';st.textContent='Mengetes...';
+  try{if($('prov').value!=='anthropic'){st.textContent='Tes ini untuk penyedia API Anthropic.';return}const t=await anthropicCall([{type:'text',text:'Balas satu kata: OK'}],10);st.textContent='Berhasil. Model '+modelName()+' menjawab: '+t.trim().slice(0,20)}
+  catch(e){st.className='status err';st.textContent=e.message}};
 window.__meja={detect,items:()=>items,sindeFill,sindeKirim,buildPrompt};
 let role={type:null,name:''};try{const r=JSON.parse(store.get('role')||'null');if(r&&r.type)role=r}catch(e){}
 function applyRole(){document.body.classList.toggle('pim',role.type==='pim');document.body.classList.toggle('norole',!role.type);$('roleScreen').classList.toggle('hide',!!role.type);
