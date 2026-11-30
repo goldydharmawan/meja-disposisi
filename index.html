@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Meja Disposisi</title>
+<meta name="theme-color" content="#1f4fa3"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.webmanifest">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -95,10 +97,17 @@ body.norole header>*:not(h1){display:none!important}body.norole main>section:not
 .deskbar2 .dtitle{flex:1;min-width:160px}.deskbar2 .dtitle .t{font-weight:600;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}.seg .btn{border:0;border-radius:0;min-height:40px}.seg .btn.on{background:var(--pen);color:#fff}
 #naskah{height:calc(100dvh - 170px);max-height:none}
-#sheet{width:min(100%,calc((100dvh - 170px) * 0.7072));max-width:none;height:auto}
+#sheet{max-width:none}
+#lembarView{width:100%}
+body.locked .lembar-only,body.locked #done{display:none!important}
+body.locked #sheet{cursor:not-allowed;opacity:.92}
+.hero{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px;margin-bottom:16px}.hero .big{font-size:20px}.hero .big b{font-size:56px;line-height:1;font-weight:600;color:var(--pen);margin-right:8px}.hero .date{color:var(--mute);font-size:15px}
+#pimArch summary{font-size:17px;font-weight:600;color:var(--ink);margin:18px 0 6px}
+body.pim #s1,body.pim #s3{display:none!important}
 .berkas2{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px;margin-top:10px;max-height:55vh;overflow:auto}
 .bk .tg.ok{background:var(--okbg);color:var(--ok)}.bk .tg.mute{background:light-dark(#eef0f3,#2a2f38);color:var(--mute)}
-body.pim main{padding:10px max(2vw,10px)}
+body.pim main{padding:8px 6px}
+body.pim #sheet{border-radius:0}
 .berkas{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;padding:2px 2px 8px;margin-bottom:12px}
 .berkas:empty{display:none}
 .bk{flex:0 0 230px;scroll-snap-align:start;text-align:left;border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:12px;padding:10px 12px;cursor:pointer;font:inherit;min-height:92px;display:flex;flex-direction:column;gap:4px}
@@ -112,7 +121,7 @@ body.pim main{padding:10px max(2vw,10px)}
 </head>
 <body>
 <header>
-  <h1>Meja Disposisi <span>v0.6 uji coba</span></h1>
+  <h1>Meja Disposisi <span>v0.7 uji coba</span></h1>
   <nav class="steps" aria-label="Langkah">
     <button data-step="1" class="on">1. Antrean <b id="cntQ"></b></button>
     <button data-step="2">2. Meja pimpinan</button>
@@ -189,6 +198,16 @@ body.pim main{padding:10px max(2vw,10px)}
     </div>
   </section>
 
+  <section id="s0" class="hide">
+    <div class="card hero"><div><div class="date" id="pimDate"></div><div class="big"><b id="pimTodo">0</b>surat perlu dikerjakan</div></div><div class="note" id="pimTodoSub"></div></div>
+    <div class="berkas2" id="pimTodoList" style="max-height:none"></div>
+    <details id="pimArch"><summary>Arsip, sudah dikerjakan (<span id="pimDoneN">0</span>)</summary><div class="berkas2" id="pimDoneList" style="max-height:none"></div></details>
+    <div class="row" style="margin-top:20px;border-top:1px solid var(--line);padding-top:14px">
+      <label class="btn sm">Ambil surat dari laptop<input type="file" id="fileFromLaptop2" accept=".json,.txt,application/json,text/plain" class="hide" multiple></label>
+      <button class="btn sm" id="sendHasil2">Kirim hasil ke laptop <b id="hasilN"></b></button>
+    </div>
+    <div class="status" id="homeStatus" role="status"></div>
+  </section>
   <section id="s2" class="hide">
     <div class="deskbar2">
       <button class="btn sm" id="listBtn" aria-expanded="false">Daftar surat <b id="listCount"></b></button>
@@ -345,16 +364,23 @@ let seqN=0;const stamp=()=>Date.now()*100+(seqN++%100);
 function save(it){dbPut(it);renderQueue()}
 
 /* ---------- Geometri lembar (satuan kanvas 1000 x 1414) ---------- */
-const G={W:1000,H:1414,L:40,R:960,sifY:96,sifH:38,nomY:146,nomH:36,hdY:188,rowY:218,rowH:30,rows:29,lx2:600,rx1:610,cell:34,catY:1094,catB:1374};
-const sifX=i=>G.L+i*230, sifC=i=>({x:sifX(i)+200-24,y:G.sifY+G.sifH/2});
-const cv=$('sheet'),cx=cv.getContext('2d');const SCALE=2;cv.width=G.W*SCALE;cv.height=G.H*SCALE;
+const G={W:1000,H:1414,L:40,R:960,sifY:96,sifH:38,nomY:146,nomH:36,hdY:188,rowY:218,rowH:30,rows:29,lx2:600,rx1:610,cell:34,catY:1094,catB:1374,sifW:200,sifGap:30};
+function setGeom(W){W=Math.round(Math.max(900,Math.min(1500,W||1000)));G.W=W;G.L=18;G.R=W-18;G.lx2=Math.round(18+(W-36)*0.611);G.rx1=G.lx2+10;G.sifW=((G.R-G.L)-3*G.sifGap)/4;return W}
+const sifX=i=>G.L+i*(G.sifW+G.sifGap), sifC=i=>({x:sifX(i)+G.sifW-24,y:G.sifY+G.sifH/2});
+const cv=$('sheet'),cx=cv.getContext('2d');const SCALE=2;
+function sizeCanvas(){if(cv.width!==G.W*SCALE)cv.width=G.W*SCALE;if(cv.height!==G.H*SCALE)cv.height=G.H*SCALE}
+function fitSheet(){if($('lembarView').classList.contains('hide'))return;const k=$('lembarView').clientWidth/G.W;cv.style.width=Math.floor(G.W*k)+'px';cv.style.height=Math.floor(G.H*k)+'px'}
+function geomFor(it){if(it&&it.W)return setGeom(it.W);const avW=$('lembarView').clientWidth||innerWidth-24;const avH=innerHeight-(role&&role.type==='pim'?175:200);return setGeom(G.H*avW/Math.max(300,avH))}
+addEventListener('resize',()=>{const it=getItem(curId);if(it&&!(it.strokes||[]).length&&!it.W){geomFor(it);sizeCanvas();redraw()}fitSheet()});
+const RICH=['Dirjen Guru dan Tenaga Kependidikan (**GTK**)','Dirjen PAUD, Pendidikan Dasar, dan PNFI','Dirjen Pendidikan Menengah dan Pendidikan Khusus (**PMPK**)','Inspektur Jenderal','Kepala **Badan Kebijakan** Pendidikan Dasar dan Menengah','Kepala Badan Pengembangan dan Pembinaan **Bahasa**','SAM Bidang **Regulasi** dan Hubungan Antar Lembaga','SAM Bidang Teknologi Pendidikan','SAM Bidang Manajemen **Talenta**','SKM Bidang Manajemen dan Kelembagaan','SKM Bidang Transformasi Digital dan Kecerdasan Buatan','SKM Bidang **Komunikasi** dan Media','SKM Bidang Pend. Inklusif dan Pemerataan Pendidikan Daerah **3T**','SKM Bidang Peningkatan **STEM** dan Kompetensi Guru','Kepala Biro **Perencanaan**','Kepala Biro **Hukum**','Kepala Biro Organisasi dan Sumber Daya Manusia (**OSDM**)','Kepala Biro **Kerja Sama**','Kepala Biro Komunikasi dan Hubungan Masyarakat (**BKHM**)','Kepala Biro **Keuangan** dan Barang Milik Negara','Kepala Biro **Umum** dan Pengadaan Barang dan Jasa','Kepala Pusat Data dan Teknologi Informasi (**Pusdatin**)','Kepala Pusat Pelatihan Sumber Daya Manusia (**PPSDM**)','Kepala Pusat Peng. **Prestasi** dan Pemb. Karakter (**Puspreska**)','Kepala Pusat Layanan Pembiayaan Pendidikan (**Puslapdik**)','Kepala Pusat Pembinaan **Jabatan Fungsional**','Sekretariat Sesjen / TU Sesjen'];
+function drawRich(c,t,x,y){let px=x;t.split('**').forEach((seg,i)=>{c.font=(i%2?'700 ':'')+'14px "Hanken Grotesk",sans-serif';c.fillText(seg,px,y);px+=c.measureText(seg).width});c.font='14px "Hanken Grotesk",sans-serif'}
 let strokes=[],cur=null,meta={};
 
 function drawTemplate(c,m){
   c.save();c.fillStyle='#fff';c.fillRect(0,0,G.W,G.H);c.strokeStyle='#2b2f36';c.fillStyle='#1d2026';c.lineWidth=1;
   c.font='600 22px "Hanken Grotesk",sans-serif';c.textAlign='center';c.fillText('LEMBAR DISPOSISI SEKRETARIS JENDERAL',G.W/2,70);
   c.textAlign='left';c.font='15px "Hanken Grotesk",sans-serif';
-  SIFAT.forEach((s,i)=>{const x=sifX(i);c.strokeRect(x+.5,G.sifY+.5,200,G.sifH);c.fillText(s[0],x+12,G.sifY+25);const o=sifC(i);c.beginPath();c.arc(o.x,o.y,10,0,7);c.stroke()});
+  SIFAT.forEach((s,i)=>{const x=sifX(i);c.strokeRect(x+.5,G.sifY+.5,G.sifW,G.sifH);c.fillText(s[0],x+12,G.sifY+25);const o=sifC(i);c.beginPath();c.arc(o.x,o.y,10,0,7);c.stroke()});
   c.strokeRect(G.L+.5,G.nomY+.5,G.R-G.L,G.nomH);c.beginPath();c.moveTo(G.lx2+.5,G.nomY);c.lineTo(G.lx2+.5,G.nomY+G.nomH);c.stroke();
   c.fillText('Nomor : '+(m.agenda||m.nomor||''),G.L+10,G.nomY+24);c.fillText('Tanggal Terima : '+(m.tglTerima||''),G.lx2+10,G.nomY+24);
   c.font='600 15px "Hanken Grotesk",sans-serif';c.fillText('Diteruskan Kepada',G.L+8,G.hdY+21);c.fillText('Untuk',G.rx1+8,G.hdY+21);
@@ -362,19 +388,19 @@ function drawTemplate(c,m){
   c.font='14px "Hanken Grotesk",sans-serif';
   for(let i=0;i<G.rows;i++){const y=G.rowY+i*G.rowH;
     c.strokeRect(G.L+.5,y+.5,G.lx2-G.L,G.rowH);c.beginPath();c.moveTo(G.L+G.cell+.5,y);c.lineTo(G.L+G.cell+.5,y+G.rowH);c.stroke();
-    if(TUJUAN[i])c.fillText(TUJUAN[i].label,G.L+G.cell+8,y+20);
+    if(TUJUAN[i])drawRich(c,RICH[i]||TUJUAN[i].label,G.L+G.cell+8,y+20);
     if(i<UNTUK.length){c.strokeRect(G.rx1+.5,y+.5,G.R-G.rx1,G.rowH);c.beginPath();c.moveTo(G.rx1+G.cell+.5,y);c.lineTo(G.rx1+G.cell+.5,y+G.rowH);c.stroke();c.fillText(UNTUK[i].label,G.rx1+G.cell+8,y+20)}}
   c.strokeRect(G.L+.5,G.catY+.5,G.R-G.L,G.catB-G.catY);c.font='600 15px "Hanken Grotesk",sans-serif';c.fillText('Catatan:',G.L+10,G.catY+24);
-  c.setLineDash([3,3]);c.strokeRect(700.5,1250.5,G.R-700,G.catB-1250);c.setLineDash([]);
-  c.font='14px "Hanken Grotesk",sans-serif';c.textAlign='center';c.fillText('Sekretaris Jenderal,',830,1272);c.fillText('Suharti',830,1362);
+  c.setLineDash([3,3]);c.strokeRect(G.R-260+.5,1250.5,260,G.catB-1250);c.setLineDash([]);
+  c.font='14px "Hanken Grotesk",sans-serif';c.textAlign='center';c.fillText('Sekretaris Jenderal,',G.R-130,1272);c.fillText('Suharti',G.R-130,1362);
   c.restore();
 }
 function drawStroke(c,s){const p=s.pts;if(!p.length)return;c.strokeStyle='#1f45c4';c.lineCap='round';c.lineJoin='round';
   for(let i=1;i<p.length;i++){c.lineWidth=1.4+2.2*(p[i][2]||.5);c.beginPath();c.moveTo(p[i-1][0],p[i-1][1]);c.lineTo(p[i][0],p[i][1]);c.stroke()}
   if(p.length===1){c.fillStyle='#1f45c4';c.beginPath();c.arc(p[0][0],p[0][1],1.8,0,7);c.fill()}}
-function redraw(){cx.setTransform(SCALE,0,0,SCALE,0,0);drawTemplate(cx,meta);strokes.forEach(s=>drawStroke(cx,s))}
+function redraw(){sizeCanvas();cx.setTransform(SCALE,0,0,SCALE,0,0);drawTemplate(cx,meta);strokes.forEach(s=>drawStroke(cx,s))}
 function pos(e){const r=cv.getBoundingClientRect();return[(e.clientX-r.left)*G.W/r.width,(e.clientY-r.top)*G.H/r.height,e.pressure||.5]}
-cv.addEventListener('pointerdown',e=>{if(!curId)return;if((role.type==='pim'||$('penOnly').checked)&&e.pointerType!=='pen')return;e.preventDefault();try{cv.setPointerCapture(e.pointerId)}catch(x){}cur={pts:[pos(e)]};strokes.push(cur);redraw()});
+cv.addEventListener('pointerdown',e=>{if(!curId||locked(getItem(curId)))return;if((role.type==='pim'||$('penOnly').checked)&&e.pointerType!=='pen')return;e.preventDefault();try{cv.setPointerCapture(e.pointerId)}catch(x){}cur={pts:[pos(e)]};strokes.push(cur);redraw()});
 cv.addEventListener('pointermove',e=>{if(!cur)return;const evs=e.getCoalescedEvents?e.getCoalescedEvents():[e];for(const ev of evs){const p=pos(ev);const q=cur.pts[cur.pts.length-1];cur.pts.push(p);cx.setTransform(SCALE,0,0,SCALE,0,0);drawStroke(cx,{pts:[q,p]})}});
 const endStroke=()=>{if(cur){cur=null;const it=getItem(curId);if(it){it.strokes=strokes;dbPut(it);if(strokes.length===1)renderBerkas()}}};
 cv.addEventListener('pointerup',endStroke);cv.addEventListener('pointercancel',endStroke);
@@ -461,10 +487,10 @@ function renderQueue(){
   $('cntQ').textContent=items.filter(x=>x.status==='baru').length||'';$('cntR').textContent=items.filter(x=>x.status==='dibaca').length||'';
   if(!sorted.length){q.innerHTML='<li class="note">Antrean kosong.</li>';return}
   q.innerHTML=sorted.map(it=>{const m=it.meta;return `<li class="qi"><div><div class="t">${esc(m.agenda?m.agenda+' · ':'')}${esc(m.hal||'(tanpa perihal)')}<span class="st st-${it.status}">${STLABEL[it.status]}</span></div><div class="m">${esc([m.nomor,m.dari,m.tglTerima&&('diterima '+m.tglTerima),it.pdfs&&it.pdfs.length?it.pdfs.length+' PDF':'',it.keTablet&&it.status==='baru'&&('di tablet sejak '+it.keTablet),it.oleh&&('dikirim oleh '+it.oleh+(it.waktuKirim?', '+it.waktuKirim:''))].filter(Boolean).join(' · '))}${it.err?' · '+esc(it.err):''}</div></div>
-  <div class="acts">${it.src!=='scan'?`<button class="btn sm" data-a="desk" data-id="${it.id}">Ke meja</button>`:''}${['dibaca','terkirim'].includes(it.status)?`<button class="btn sm" data-a="rev" data-id="${it.id}">Review</button>`:''}${it.status==='gagal'?`<button class="btn sm" data-a="retry" data-id="${it.id}">Coba baca lagi</button>`:''}<button class="btn sm" data-a="del" data-id="${it.id}" aria-label="Hapus surat">Hapus</button></div>
+  <div class="acts">${it.src!=='scan'?`<button class="btn sm" data-a="desk" data-id="${it.id}">Ke meja</button>`:''}${['dibaca','terkirim'].includes(it.status)?`<button class="btn sm" data-a="rev" data-id="${it.id}">Review</button>`:''}${it.hasilTerkirim&&it.status!=='terkirim'?`<button class="btn sm" data-a="unlock" data-id="${it.id}">Buka kunci</button>`:''}${it.status==='gagal'?`<button class="btn sm" data-a="retry" data-id="${it.id}">Coba baca lagi</button>`:''}<button class="btn sm" data-a="del" data-id="${it.id}" aria-label="Hapus surat">Hapus</button></div>
   ${it.src==='pdf'?`<details><summary>Data surat</summary><div class="grid2" style="margin-top:8px">${[['agenda','Nomor agenda'],['tglTerima','Tanggal terima'],['nomor','Nomor surat'],['hal','Perihal']].map(([k,l])=>`<label class="f">${l}<input type="text" data-k="${k}" data-id="${it.id}" value="${esc(m[k]||'')}"></label>`).join('')}</div></details>`:''}</li>`}).join('');
   q.querySelectorAll('button[data-a]').forEach(b=>b.onclick=()=>{const it=getItem(b.dataset.id);if(!it)return;const a=b.dataset.a;
-    if(a==='desk'){openDesk(it.id);go(2)}else if(a==='rev'){revId=it.id;go(3)}else if(a==='retry'){it.status='ditulis';it.err='';save(it);pump()}
+    if(a==='desk'){openDesk(it.id);go(2)}else if(a==='rev'){revId=it.id;go(3)}else if(a==='unlock'){it.hasilTerkirim=false;dbPut(it);renderQueue()}else if(a==='retry'){it.status='ditulis';it.err='';save(it);pump()}
     else if(a==='del'){if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Yakin?';setTimeout(()=>{delete b.dataset.sure;b.textContent='Hapus'},2500);return}items=items.filter(x=>x!==it);dbDel(it.id);if(curId===it.id)curId=null;renderQueue()}});
   q.querySelectorAll('input[data-k]').forEach(i=>i.onchange=()=>{const it=getItem(i.dataset.id);it.meta[i.dataset.k]=i.value.trim();dbPut(it)});
 }
@@ -476,13 +502,16 @@ const deskList=()=>allDesk().filter(x=>x.status==='baru');
 const stage=x=>x.status==='baru'?((x.strokes||[]).length?'dicoret':'belum'):(x.status==='terkirim'?'terkirim':'selesai');
 let view='naskah';
 function setView(v){view=v;$('naskah').classList.toggle('hide',v!=='naskah');$('lembarView').classList.toggle('hide',v!=='lembar');
-  document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('on',b.dataset.view===v));document.querySelectorAll('.lembar-only').forEach(e=>e.classList.toggle('hide',v!=='lembar'));if(v==='lembar')redraw()}
+  document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('on',b.dataset.view===v));document.querySelectorAll('.lembar-only').forEach(e=>e.classList.toggle('hide',v!=='lembar'));if(v==='lembar'){redraw();requestAnimationFrame(fitSheet)}}
 document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>setView(b.dataset.view));
-function openDesk(id){const it=getItem(id);curId=it?it.id:null;strokes=it?it.strokes||[]:[];meta=it?it.meta:{};
+const locked=it=>!!it&&(it.status==='terkirim'||(role.type==='pim'&&!!it.hasilTerkirim));
+function openDesk(id){const it=getItem(id);curId=it?it.id:null;strokes=it?it.strokes||[]:[];meta=it?it.meta:{};geomFor(it);
   const all=allDesk(),sel=all.filter(x=>stage(x)!=='belum'&&stage(x)!=='dicoret').length;
   $('deskTitle').textContent=it?((it.meta.agenda?it.meta.agenda+' · ':'')+(it.meta.hal||'(tanpa perihal)')):'Tidak ada surat yang menunggu';
   $('deskSub').textContent=it?((it.meta.dari?it.meta.dari+' · ':'')+(stage(it)==='selesai'||stage(it)==='terkirim'?'sudah selesai, dibuka ulang':'')):(all.length?'Semua surat sudah selesai.':(role.type==='pim'?'Belum ada surat. Buka Daftar surat lalu Ambil surat dari laptop.':'Tambahkan surat di Antrean.'));
-  $('done').disabled=!it||it.status==='terkirim';redraw();renderNaskah(it);renderBerkas();setView(it&&it.pdfs&&it.pdfs.length?'naskah':'lembar')}
+  const lk=locked(it);document.body.classList.toggle('locked',lk);if(lk)$('deskSub').textContent=it.status==='terkirim'?'Terkunci: disposisi sudah dikirim ke SINDE.':'Terkunci: hasil sudah dikirim ke laptop. Untuk mengubah, minta staf membuka kunci.';
+  else if(it&&it.status!=='baru')$('deskSub').textContent='Sudah selesai, masih bisa diubah sampai hasil dikirim ke laptop. Tekan Selesai lagi setelah mengubah.';
+  $('done').disabled=!it||lk;redraw();renderNaskah(it);renderBerkas();setView(it&&it.pdfs&&it.pdfs.length&&it.status==='baru'?'naskah':'lembar')}
 function renderBerkas(){const all=allDesk();const el=$('berkas');const done=all.filter(x=>['selesai','terkirim'].includes(stage(x))).length;
   $('listCount').textContent=all.length?done+'/'+all.length:'';$('listSum').textContent=all.length?done+' dari '+all.length+' selesai':'';
   if(!all.length){el.innerHTML='<p class="note">Belum ada surat.</p>';return}
@@ -490,13 +519,28 @@ function renderBerkas(){const all=allDesk();const el=$('berkas');const done=all.
   el.innerHTML=all.map((x,i)=>{const m=x.meta;const sf=(m.sifatSurat||'').split(/[\s/(]/)[0];const urgent=sf&&!/^biasa$/i.test(sf);const st=lab[stage(x)];
     return `<button class="bk ${x.id===curId?'on':''}" data-id="${x.id}"><span class="d">${i+1}. ${esc(m.agenda?'Agenda '+m.agenda:(m.tglTerima||''))}</span><span class="h">${esc(m.hal||'(tanpa perihal)')}</span><span class="d">${esc(m.dari||'')}</span><span class="tags"><span class="tg ${st[1]}">${st[0]}</span>${urgent?`<span class="tg">${esc(sf)}</span>`:''}</span></button>`}).join('');
   el.querySelectorAll('.bk').forEach(b=>b.onclick=()=>{openDesk(b.dataset.id);togglePanel(false);scrollTo(0,0)})}
+function homeMsg(t,err){const e=$('homeStatus');if(!e)return;e.className='status'+(err?' err':'');e.textContent=t}
+function bkCard(x,n,arch){const m=x.meta;const sf=(m.sifatSurat||'').split(/[\s/(]/)[0];const urgent=sf&&!/^biasa$/i.test(sf);
+  let tg;if(!arch)tg=(x.strokes||[]).length?'<span class="tg pen">Sedang dicoret</span>':'<span class="tg mute">Belum</span>';
+  else tg=(x.status==='terkirim'?'<span class="tg ok">Terkirim ke SINDE</span>':x.hasilTerkirim?'<span class="tg ok">Terkunci</span>':'<span class="tg pen">Bisa diubah</span>')+(x.ditulisAt?`<span class="tg mute">${esc(String(x.ditulisAt).split(',')[0])}</span>`:'');
+  return `<button class="bk" data-id="${x.id}"><span class="d">${n}. ${esc(m.agenda?'Agenda '+m.agenda:(m.tglTerima||''))}</span><span class="h">${esc(m.hal||'(tanpa perihal)')}</span><span class="d">${esc(m.dari||'')}</span><span class="tags">${tg}${!arch&&urgent?`<span class="tg">${esc(sf)}</span>`:''}</span></button>`}
+function renderHome(){if(!$('s0'))return;const all=allDesk();const todo=all.filter(x=>x.status==='baru'),arch=all.filter(x=>x.status!=='baru').reverse();
+  $('pimDate').textContent=new Date().toLocaleDateString('id-ID',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+  $('pimTodo').textContent=todo.length;$('pimDoneN').textContent=arch.length;
+  const unsent=arch.filter(x=>!x.hasilTerkirim&&x.status!=='terkirim').length;$('hasilN').textContent=unsent?'('+unsent+')':'';
+  $('pimTodoSub').textContent=todo.length?'Ketuk surat untuk mulai.':(all.length?'Semua surat sudah dikerjakan.':'Belum ada surat. Tekan Ambil surat dari laptop.');
+  $('pimTodoList').innerHTML=todo.map((x,i)=>bkCard(x,i+1,false)).join('');
+  $('pimDoneList').innerHTML=arch.length?arch.map((x,i)=>bkCard(x,i+1,true)).join(''):'<p class="note">Belum ada.</p>';
+  if(!todo.length&&arch.length)$('pimArch').open=true;
+  document.querySelectorAll('#s0 .bk').forEach(b=>b.onclick=()=>{openDesk(b.dataset.id);go(2);scrollTo(0,0)})}
 function togglePanel(on){const p=$('listPanel');const show=on===undefined?p.classList.contains('hide'):on;p.classList.toggle('hide',!show);$('listBtn').setAttribute('aria-expanded',show)}
-$('listBtn').onclick=()=>{renderBerkas();togglePanel()};
-function sheetBlob(it){const c=document.createElement('canvas');c.width=1500;c.height=Math.round(1500*G.H/G.W);const x=c.getContext('2d');x.setTransform(1500/G.W,0,0,1500/G.W,0,0);drawTemplate(x,it.meta);(it.strokes||[]).forEach(s=>drawStroke(x,s));return new Promise(r=>c.toBlob(r,'image/jpeg',.9))}
+$('listBtn').onclick=()=>{if(role.type==='pim'){go(0);return}renderBerkas();togglePanel()};
+function sheetBlob(it){const old=G.W;setGeom(it.W||1000);const c=document.createElement('canvas');c.width=Math.round(G.W*1.5);c.height=Math.round(G.H*1.5);const x=c.getContext('2d');x.setTransform(1.5,0,0,1.5,0,0);drawTemplate(x,it.meta);(it.strokes||[]).forEach(s=>drawStroke(x,s));setGeom(old);return new Promise(r=>c.toBlob(r,'image/jpeg',.9))}
+function detectFor(it){const old=G.W;setGeom(it.W||1000);const d=detect(it.strokes||[]);setGeom(old);return d}
 $('done').onclick=async()=>{const it=getItem(curId);if(!it)return;if(!strokes.length){$('deskStatus').className='status err';$('deskStatus').textContent='Lembar masih kosong.';setView('lembar');return}
-  it.strokes=strokes;it.det=detect(strokes);it.sheet=await sheetBlob(it);it.status='ditulis';it.err='';it.ai=null;it.edit=null;it.ditulisAt=new Date().toLocaleString('id-ID');it.hasilTerkirim=false;save(it);
+  it.strokes=strokes;it.W=G.W;it.det=detectFor(it);it.sheet=await sheetBlob(it);it.status='ditulis';it.err='';it.ai=null;it.edit=null;it.ditulisAt=new Date().toLocaleString('id-ID');it.hasilTerkirim=false;save(it);
   $('deskStatus').className='status';$('deskStatus').textContent='Tersimpan.';
-  const list=deskList();if(list.length)openDesk(list[0].id);else{openDesk(null);renderBerkas();togglePanel(true);$('listStatus').className='status';$('listStatus').textContent=role.type==='pim'?'Semua surat sudah selesai. Tekan Kirim hasil ke laptop.':'Semua surat sudah ditulis.'}pump()};
+  const list=deskList();if(role.type==='pim'){if(list.length)openDesk(list[0].id);else{go(0);homeMsg('Semua surat sudah dikerjakan. Bila sudah siap, tekan Kirim hasil ke laptop.')}}else if(list.length)openDesk(list[0].id);else{openDesk(null);renderBerkas();togglePanel(true);$('listStatus').className='status';$('listStatus').textContent='Semua surat sudah ditulis.'}pump()};
 
 /* ---------- Pertukaran laptop dan tablet ---------- */
 async function shareOrDownload(obj,base){const txt=JSON.stringify(obj);
@@ -509,10 +553,10 @@ async function sendToTablet(){const list=items.filter(x=>x.src!=='scan'&&x.statu
   const how=await shareOrDownload({app:'meja-disposisi',v:2,dibuat:new Date().toISOString(),surat},'surat-untuk-tablet-'+stampName());
   if(how!=='batal'){list.forEach(it=>{it.keTablet=new Date().toLocaleString('id-ID');dbPut(it)});renderQueue()}
   impMsg(how==='batal'?'Dibatalkan.':list.length+' surat '+how+'. Pindahkan file itu ke tablet (misalnya lewat Quick Share), lalu di tablet buka Daftar surat dan tekan Ambil surat dari laptop.')}
-async function sendHasil(){const list=items.filter(x=>x.src!=='scan'&&x.status!=='baru'&&(x.strokes||[]).length);const st=$('listStatus');
-  if(!list.length){st.className='status err';st.textContent='Belum ada surat yang selesai ditulis.';return}
-  const how=await shareOrDownload({app:'meja-disposisi-hasil',v:1,dibuat:new Date().toISOString(),items:list.map(x=>({id:x.id,suratId:x.meta.suratId||'',agenda:x.meta.agenda||'',hal:x.meta.hal||'',strokes:x.strokes,ditulisAt:x.ditulisAt||''}))},'hasil-disposisi-'+stampName());
-  if(how!=='batal'){list.forEach(x=>{x.hasilTerkirim=true;dbPut(x)})}
+async function sendHasil(){const list=items.filter(x=>x.src!=='scan'&&x.status!=='baru'&&!x.hasilTerkirim&&(x.strokes||[]).length);const st=$('listStatus');
+  if(!list.length){st.className='status err';st.textContent='Tidak ada hasil baru yang perlu dikirim.';homeMsg('Tidak ada hasil baru yang perlu dikirim.',true);return}
+  const how=await shareOrDownload({app:'meja-disposisi-hasil',v:1,dibuat:new Date().toISOString(),items:list.map(x=>({id:x.id,suratId:x.meta.suratId||'',agenda:x.meta.agenda||'',hal:x.meta.hal||'',W:x.W||1000,strokes:x.strokes,ditulisAt:x.ditulisAt||''}))},'hasil-disposisi-'+stampName());
+  if(how!=='batal'){list.forEach(x=>{x.hasilTerkirim=true;x.hasilAt=new Date().toLocaleString('id-ID');dbPut(x)})}renderHome();homeMsg(how==='batal'?'Dibatalkan.':list.length+' hasil '+how+'. Surat itu sekarang terkunci.');
   st.className='status';st.textContent=how==='batal'?'Dibatalkan.':list.length+' hasil '+how+'. Pindahkan file itu ke laptop, lalu di laptop unggah di kotak Hasil dari tablet.'}
 async function importHasil(files){let n=0,same=0,miss=0,sent=0;
   for(const f of files){let j;try{j=JSON.parse(await f.text())}catch(e){impMsg('File '+f.name+' tidak bisa dibaca.',true);return}
@@ -520,14 +564,15 @@ async function importHasil(files){let n=0,same=0,miss=0,sent=0;
     for(const r of j.items||[]){const it=getItem(r.id)||(r.suratId&&items.find(x=>x.meta.suratId===r.suratId));if(!it){miss++;continue}
       if(it.status==='terkirim'){sent++;continue}
       if(it.status!=='baru'&&JSON.stringify(it.strokes)===JSON.stringify(r.strokes)){same++;continue}
-      it.strokes=r.strokes;it.det=detect(r.strokes);it.sheet=await sheetBlob(it);it.status='ditulis';it.ai=null;it.edit=null;it.err='';it.ditulisAt=r.ditulisAt||'';await dbPut(it);n++}}
+      it.strokes=r.strokes;it.W=r.W||it.W||1000;it.det=detectFor(it);it.sheet=await sheetBlob(it);it.status='ditulis';it.ai=null;it.edit=null;it.err='';it.ditulisAt=r.ditulisAt||'';await dbPut(it);n++}}
   impMsg(n+' hasil pimpinan masuk dan sedang dibaca AI.'+(same?' '+same+' sama dengan sebelumnya.':'')+(sent?' '+sent+' dilewati karena sudah terkirim ke SINDE.':'')+(miss?' '+miss+' tidak cocok dengan antrean di perangkat ini.':''));renderQueue();pump()}
 $('fileFromLaptop').onchange=async e=>{const fs=[...e.target.files];e.target.value='';const before=items.length;await importPkg(fs);const st=$('listStatus');st.className='status';st.textContent=(items.length-before)+' surat baru masuk.';renderBerkas();if(!curId){const l=deskList();if(l.length){openDesk(l[0].id);togglePanel(false)}}};
-$('sendHasil').onclick=sendHasil;
+$('sendHasil').onclick=sendHasil;$('sendHasil2').onclick=sendHasil;
+$('fileFromLaptop2').onchange=async e=>{const fs=[...e.target.files];e.target.value='';const before=items.length;await importPkg(fs);renderHome();homeMsg((items.length-before)+' surat baru masuk.')};
 
 /* ---------- Navigasi ---------- */
 let step=1;
-function go(n){step=n;[1,2,3].forEach(i=>$('s'+i).classList.toggle('hide',i!==n));document.querySelectorAll('.steps button').forEach(b=>b.classList.toggle('on',+b.dataset.step===n));
+function go(n){if(n!==0&&role.type==='pim'&&n!==2)n=0;if(n===0&&role.type!=='pim')n=1;step=n;[0,1,2,3].forEach(i=>$('s'+i).classList.toggle('hide',i!==n));if(n===0)renderHome();document.querySelectorAll('.steps button').forEach(b=>b.classList.toggle('on',+b.dataset.step===n));
   if(n===2&&(!curId||!getItem(curId))){const l=deskList();openDesk(l.length?l[0].id:(allDesk()[0]||{}).id)}else if(n===2){redraw();renderBerkas()}
   if(n===3)renderRevPick();scrollTo(0,0)}
 document.querySelectorAll('.steps button').forEach(b=>b.onclick=()=>go(+b.dataset.step));
@@ -759,7 +804,7 @@ $('testApi').onclick=async()=>{const st=$('testStatus');st.className='status';st
 window.__meja={detect,items:()=>items,sindeFill,sindeKirim,buildPrompt};
 let role={type:null,name:''};try{const r=JSON.parse(store.get('role')||'null');if(r&&r.type)role=r}catch(e){}
 function applyRole(){document.body.classList.toggle('pim',role.type==='pim');document.body.classList.toggle('norole',!role.type);$('roleScreen').classList.toggle('hide',!!role.type);
-  $('whoPill').textContent=role.type==='pim'?'Mode pimpinan':(role.type==='staf'?'Staf: '+role.name:'');if(role.type==='pim')go(2);else if(role.type==='staf')go(step===2?1:step)}
+  $('whoPill').textContent=role.type==='pim'?'Mode pimpinan':(role.type==='staf'?'Staf: '+role.name:'');$('listBtn').firstChild.textContent=role.type==='pim'?'Beranda ':'Daftar surat ';if(role.type==='pim')go(0);else if(role.type==='staf')go(step===2?1:step)}
 $('asPim').onclick=()=>{role={type:'pim',name:''};store.set('role',JSON.stringify(role));applyRole()};
 $('stafForm').onsubmit=e=>{e.preventDefault();const n=$('stafName').value.trim().replace(/\s+/g,' ');
   if(n.length<2){$('roleErr').textContent='Ketik nama Anda dulu.';return}
